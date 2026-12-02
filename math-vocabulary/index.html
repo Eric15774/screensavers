@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Math Vocabulary Screensaver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0e1c; overflow: hidden; font-family: Inter, Arial, sans-serif; color: #e9edf5; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body.idle { cursor: none; }
+  #card {
+    position: fixed; width: min(470px, 90vw); box-sizing: border-box; padding: 24px 26px 22px;
+    background: rgba(12, 16, 32, 0.97); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    opacity: 0; transform: translateY(12px); transition: opacity .7s, transform .7s; pointer-events: none;
+  }
+  #card.show { opacity: 1; transform: none; }
+  #card.right { right: 4vw; top: 50%; transform: translateY(calc(-50% + 12px)); }
+  #card.right.show { transform: translateY(-50%); }
+  #card.bottom { left: 0; right: 0; margin: 0 auto; bottom: 2vh; width: min(460px, 94vw); padding: 18px 18px 16px; }
+  .head { display: flex; align-items: center; gap: 16px; }
+  .tile { min-width: 78px; height: 78px; padding: 0 8px; box-sizing: border-box; border-radius: 10px; color: #0e1222; display: flex; align-items: center; justify-content: center; flex: none; }
+  .tile svg { width: 56px; height: 56px; }
+  .head h1 { margin: 0; font-size: 28px; font-weight: 800; }
+  .chip { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 99px; color: #0e1222; margin-top: 6px; }
+  .def { margin-top: 16px; font-size: 16px; color: #d3d9e4; line-height: 1.5; }
+  .ex-section { margin-top: 16px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 14px; }
+  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8b96ad; margin-bottom: 3px; }
+  .val { font-size: 17px; font-weight: 600; }
+  .ex-text { font-size: 15px; color: #d3d9e4; line-height: 1.5; font-style: italic; margin-top: 4px; }
+  #card.bottom .head h1 { font-size: 22px; }
+  #card.bottom .def { font-size: 14px; margin-top: 12px; }
+  #card.bottom .ex-text { font-size: 13px; }
+  #card.bottom .ex-section { margin-top: 10px; padding-top: 10px; }
+  #title { position: fixed; left: 24px; top: 18px; transition: opacity 1s; pointer-events: none; }
+  #title h2 { margin: 0; font-size: 22px; font-weight: 800; }
+  #title div { font-size: 13px; color: #8b96ad; margin-top: 3px; }
+  #title .key { margin-top: 6px; color: #b9c2d4; }
+  #title .key span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+  #fs { position: fixed; right: 16px; top: 14px; background: rgba(255,255,255,.1); color: #e9edf5; border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 7px 12px; font: 600 13px Inter, Arial, sans-serif; cursor: pointer; transition: opacity .6s; }
+  body.idle #fs { opacity: 0; pointer-events: none; }
+  #hint { position: fixed; left: 24px; bottom: 16px; font-size: 12px; color: #6f7a92; transition: opacity .6s; }
+  body.idle #hint { opacity: 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h2>Math Vocabulary</h2>
+  <div>Key terms from numbers to algebra, with definitions and examples</div>
+  <div class="key"><span style="background:#5e9cf5"></span>Inner ring: Numbers and types</div>
+  <div class="key"><span style="background:#f0944c"></span>Second ring: Operations</div>
+  <div class="key"><span style="background:#4cc9a0"></span>Third ring: Fractions and decimals</div>
+  <div class="key"><span style="background:#a78cf0"></span>Fourth ring: Data and probability</div>
+  <div class="key"><span style="background:#f07098"></span>Fifth ring: Algebra and patterns</div>
+  <div class="key"><span style="background:#6cc96c"></span>Outer ring: Geometry and measurement</div>
+</div>
+<div id="card"></div>
+<button id="fs" type="button">Full screen</button>
+<div id="hint">Click or press Space for the next one</div>
+
+<script>
+// ---------- DATA ----------
+// Each entry: [short label for tile, term, definition, example, svg-drawing-fn-name]
+const NUMBERS = [
+  ["Z","Integer","Any whole number, positive, negative, or zero. No fractions or decimals.","... -3, -2, -1, 0, 1, 2, 3 ..."],
+  ["0,1,2","Whole Number","Zero and all the counting numbers. No negatives, no fractions.","0, 1, 2, 3, 4, 5 ..."],
+  ["p/q","Rational","Any number you can write as a fraction of two integers. The denominator cannot be zero.","1/2, 0.75, -3, 4/1"],
+  ["π","Irrational","A number that cannot be written as a simple fraction. Its decimal goes on forever without repeating.","pi = 3.14159...   sqrt(2) = 1.4142..."],
+  ["2,3,5","Prime","A whole number greater than 1 whose only factors are 1 and itself.","2, 3, 5, 7, 11, 13"],
+  ["4,6,8","Composite","A whole number greater than 1 that has more than two factors.","4 = 2 x 2    12 = 2 x 2 x 3"],
+  ["2|3","Even / Odd","Even numbers are divisible by 2 with no remainder. Odd numbers leave a remainder of 1.","Even: 2, 4, 6   Odd: 1, 3, 5"],
+  ["|x|","Absolute Value","The distance a number is from zero on a number line. Always positive or zero.","|-5| = 5     |3| = 3"],
+  ["√","Square Root","A number that, when multiplied by itself, gives the original number.","sqrt(25) = 5  because 5 x 5 = 25"],
+  ["x²","Exponent","A small number written above and to the right, telling how many times to multiply the base by itself.","2³ = 2 x 2 x 2 = 8"],
+];
+
+const OPERATIONS = [
+  ["+","Sum","The result of adding two or more numbers together.","3 + 7 = 10  (10 is the sum)"],
+  ["−","Difference","The result of subtracting one number from another.","10 - 4 = 6  (6 is the difference)"],
+  ["×","Product","The result of multiplying two or more numbers.","4 x 5 = 20  (20 is the product)"],
+  ["÷","Quotient","The result of dividing one number by another.","20 / 4 = 5  (5 is the quotient)"],
+  ["R","Remainder","The amount left over when one number does not divide evenly into another.","17 / 5 = 3 remainder 2"],
+  ["( )","Order of Ops","The agreed-upon sequence: Parentheses, Exponents, Multiply/Divide, Add/Subtract.","PEMDAS: 2 + 3 x 4 = 14, not 20"],
+  ["1·n","Factor","A number that divides evenly into another number with no remainder.","Factors of 12: 1, 2, 3, 4, 6, 12"],
+  ["3n","Multiple","The result of multiplying a number by any integer.","Multiples of 3: 3, 6, 9, 12, 15 ..."],
+];
+
+const FRACTIONS = [
+  ["n/?","Numerator","The top number in a fraction. It tells how many parts you have.","In 3/4, the 3 is the numerator"],
+  ["?/d","Denominator","The bottom number in a fraction. It tells how many equal parts the whole is divided into.","In 3/4, the 4 is the denominator"],
+  ["7/4","Improper Frac.","A fraction where the numerator is larger than or equal to the denominator.","7/4, 5/3, 11/2"],
+  ["2½","Mixed Number","A whole number combined with a fraction.","2 1/2,  3 3/4"],
+  ["0.5","Decimal","A way of writing fractions using place value and a dot (the decimal point).","0.5 = 1/2     0.75 = 3/4"],
+  ["%","Percent","A ratio expressed as a number out of 100. The symbol is %.","50% = 50/100 = 0.5 = 1/2"],
+];
+
+const DATA = [
+  ["x̄","Mean","Add all the numbers, then divide by how many there are. Also called the average.","2, 4, 6: mean = (2+4+6)/3 = 4"],
+  ["M","Median","The middle value when numbers are listed in order. If two middle values, average them.","1, 3, 5, 7, 9: median = 5"],
+  ["Mo","Mode","The value that appears most often in a data set. There can be more than one, or none.","2, 3, 3, 5, 7: mode = 3"],
+  ["R","Range","The difference between the highest and lowest values in a data set.","2, 5, 8, 12: range = 12 - 2 = 10"],
+  ["P","Probability","A number from 0 to 1 that describes how likely something is to happen. 0 = impossible, 1 = certain.","Coin flip heads: 1/2 = 0.5 = 50%"],
+];
+
+const ALGEBRA = [
+  ["x","Variable","A letter or symbol that stands for an unknown number.","x + 5 = 12  (x is the variable)"],
+  ["3x+7","Expression","A combination of numbers, variables, and operations. No equals sign.","3x + 7,   2(a + b)"],
+  ["=","Equation","A math sentence with an equals sign showing two expressions have the same value.","2x + 3 = 11"],
+  ["5x","Coefficient","The number multiplied by a variable.","In 5x, the 5 is the coefficient"],
+  ["7","Constant","A fixed value that does not change. A number by itself in an expression.","In 3x + 7, the 7 is the constant"],
+  [">","Inequality","A math sentence using < (less than) or > (greater than) symbols.","x > 5 means x is greater than 5"],
+  ["(x,y)","Coordinate Plane","A grid formed by a horizontal x-axis and a vertical y-axis crossing at the origin (0, 0).","Point (3, 2) is at x=3, y=2"],
+  ["Δ","Slope","How steep a line is: rise (up/down) over run (left/right).","slope = rise / run = (y2-y1)/(x2-x1)"],
+];
+
+const GEOMETRY = [
+  ["P","Perimeter","The total distance around the outside edge of a flat shape.","A 3x5 rectangle: P = 3+5+3+5 = 16"],
+  ["A","Area","The amount of surface a flat shape covers, measured in square units.","A 3x5 rectangle: A = 3 x 5 = 15 sq units"],
+  ["V","Volume","The amount of space inside a 3D shape, measured in cubic units.","A 2x3x4 box: V = 2 x 3 x 4 = 24 cu units"],
+  ["∠","Angle","The figure formed where two lines or rays meet at a point (the vertex).","Right angle = 90 degrees"],
+  ["∥","Parallel","Lines in the same plane that never cross, no matter how far they extend.","Railroad tracks, opposite sides of a rectangle"],
+  ["⊥","Perpendicular","Two lines that meet at a right angle (90 degrees).","The corner of a piece of paper"],
+  ["r","Radius / Diameter","Radius: center to edge. Diameter: all the way across through center. d = 2r.","r = 5, then d = 10"],
+  ["π","Pi","The ratio of a circle's circumference to its diameter. Approximately 3.14159. Never repeats.","C = pi x d     A = pi x r²"],
+];
+
+// ---------- RING LAYOUT ----------
+const RING_CFG = [
+  { data: NUMBERS,    r: 1.85,  color: "#5e9cf5", bg: "94,156,245", label: "Numbers and types" },
+  { data: OPERATIONS,  r: 3.15,  color: "#f0944c", bg: "240,148,76", label: "Operations" },
+  { data: FRACTIONS,   r: 4.3,   color: "#4cc9a0", bg: "76,201,160", label: "Fractions and decimals" },
+  { data: DATA,        r: 5.35,  color: "#a78cf0", bg: "167,140,240", label: "Data and probability" },
+  { data: ALGEBRA,     r: 6.45,  color: "#f07098", bg: "240,112,152", label: "Algebra and patterns" },
+  { data: GEOMETRY,    r: 7.6,   color: "#6cc96c", bg: "108,201,108", label: "Geometry and measurement" },
+];
+
+const ITEMS = [];
+RING_CFG.forEach((cfg, ri) => {
+  const n = cfg.data.length;
+  cfg.data.forEach((d, i) => {
+    ITEMS.push({
+      ring: cfg.r,
+      ringIdx: ri,
+      a0: i * 2 * Math.PI / n,
+      sym: d[0],
+      term: d[1],
+      def: d[2],
+      example: d[3],
+      color: cfg.color,
+      bgRgb: cfg.bg,
+      catLabel: cfg.label,
+      x: 0, y: 0
+    });
+  });
+});
+
+const EXTENT = 8.2;
+
+// ---------- ROTATION ----------
+let rot = 0;
+function layout() {
+  for (const it of ITEMS) {
+    // Alternate rotation direction by ring
+    const dir = it.ringIdx % 2 === 0 ? 1 : -1;
+    const speed = 0.3 + (5 - it.ringIdx) * 0.08; // inner faster
+    const a = it.a0 + rot * dir * speed;
+    it.x = it.ring * Math.sin(a) - 0.5;
+    it.y = -it.ring * Math.cos(a) - 0.5;
+  }
+}
+layout();
+
+// ---------- CANVAS ----------
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize); resize();
+
+function overviewCam() {
+  const narrow = W < 700;
+  const L = 16, R = 16, Tp = narrow ? 180 : 30, B = 30;
+  const span = 2 * EXTENT + 1;
+  const s = Math.min((W - L - R) / (2 * EXTENT), (H - Tp - B) / span);
+  const bx = (L + W - R) / 2, by = (Tp + H - B) / 2;
+  return { cx: 0 - (bx - W / 2) / s, cy: -0.5 - (by - H / 2) / s, s };
+}
+function landscape() { return W > 760 && W > H; }
+function closeScale() { return landscape() ? Math.min(W / 7, H / 4.6) : Math.min(W / 3.6, H / 7); }
+function targetOffset() { return landscape() ? [-W * 0.23, 0] : [0, -H * 0.3]; }
+function toScreen(x, y, cam) { return [W / 2 + (x - cam.cx) * cam.s, H / 2 + (y - cam.cy) * cam.s]; }
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function fitFont(text, weight, size, maxW) {
+  ctx.font = `${weight} ${size}px Inter, Arial`;
+  const w = ctx.measureText(text).width;
+  if (w > maxW) { size = Math.floor(size * maxW / w); ctx.font = `${weight} ${size}px Inter, Arial`; }
+}
+
+function draw(cam, target, glow, dim) {
+  ctx.fillStyle = "#0a0e1c"; ctx.fillRect(0, 0, W, H);
+  const s = cam.s, gap = Math.max(1.5, s * 0.07), r = Math.max(2, s * 0.08);
+  ctx.textAlign = "center";
+
+  // Ring guides
+  const [hx, hy] = toScreen(0, 0, cam);
+  ctx.lineWidth = Math.max(1, s * 0.02);
+  for (const cfg of RING_CFG) {
+    ctx.strokeStyle = `rgba(${cfg.bg},${0.18 - 0.1 * dim})`;
+    ctx.beginPath(); ctx.arc(hx, hy, cfg.r * s, 0, 6.283); ctx.stroke();
+  }
+
+  // Hub
+  const hubR = s * 0.85;
+  const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, hubR);
+  hg.addColorStop(0, "rgba(255,255,255,0.14)"); hg.addColorStop(1, "rgba(255,255,255,0.03)");
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, hubR, 0, 6.283); ctx.fill();
+
+  // Hub text
+  ctx.fillStyle = `rgba(233,237,245,${0.9 - 0.55 * dim})`;
+  ctx.font = `800 ${Math.round(s * 0.42)}px Inter, Arial`;
+  ctx.fillText("MATH", hx, hy + s * 0.14);
+
+  // Items
+  for (const it of ITEMS) {
+    const [sx, sy] = toScreen(it.x, it.y, cam);
+    if (sx > W + s || sy > H + s || sx + s < -s || sy + s < -s) continue;
+    ctx.globalAlpha = it === target ? 1 : 1 - 0.55 * dim;
+    ctx.fillStyle = it.color;
+    roundRect(sx + gap / 2, sy + gap / 2, s - gap, s - gap, r); ctx.fill();
+    ctx.fillStyle = "#0e1222";
+    const inner = s * 0.86;
+    fitFont(it.sym, 800, Math.round(s * 0.32), inner);
+    ctx.fillText(it.sym, sx + s / 2, sy + s * 0.5);
+    if (s > 32) {
+      fitFont(it.term, 600, Math.round(s * 0.11), inner);
+      ctx.fillText(it.term, sx + s / 2, sy + s * 0.72);
+    }
+    if (s > 50) {
+      fitFont(it.catLabel, 400, Math.round(s * 0.08), inner);
+      ctx.fillStyle = "rgba(14,18,34,0.6)";
+      ctx.fillText(it.catLabel, sx + s / 2, sy + s * 0.88);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Glow on target
+  if (target && glow > 0) {
+    const [sx, sy] = toScreen(target.x, target.y, cam);
+    const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 300);
+    ctx.strokeStyle = `rgba(255,255,255,${glow * pulse})`;
+    ctx.lineWidth = Math.max(3, s * 0.05);
+    ctx.shadowColor = "white"; ctx.shadowBlur = 18 * glow;
+    roundRect(sx, sy, s, s, r); ctx.stroke(); ctx.shadowBlur = 0;
+  }
+}
+
+// ---------- CARD ----------
+const card = document.getElementById("card");
+function showCard(it) {
+  card.innerHTML = `
+    <div class="head">
+      <div class="tile" style="background:${it.color}">
+        <span style="font-size:32px;font-weight:800;color:#0e1222">${it.sym}</span>
+      </div>
+      <div>
+        <h1>${it.term}</h1>
+        <span class="chip" style="background:${it.color}">${it.catLabel}</span>
+      </div>
+    </div>
+    <div class="def">${it.def}</div>
+    <div class="ex-section">
+      <div class="label">Example</div>
+      <div class="ex-text">${it.example}</div>
+    </div>`;
+  card.className = (landscape() ? "right" : "bottom") + " show";
+}
+function hideCard() { card.className = card.className.replace(" show", ""); }
+
+// ---------- ANIMATION ----------
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const T = { overview: 3000, zoomIn: 4000, hold: 11000, zoomOut: 3000 };
+let phase = "overview", t0 = performance.now(), last = [];
+
+function pick() {
+  let d;
+  do { d = ITEMS[Math.floor(Math.random() * ITEMS.length)]; } while (last.includes(d));
+  last.push(d); if (last.length > 20) last.shift();
+  return d;
+}
+let target = pick();
+
+function next() {
+  if (phase === "hold") { phase = "zoomOut"; t0 = performance.now(); hideCard(); }
+  else if (phase === "overview") { phase = "zoomIn"; t0 = performance.now(); }
+}
+
+function camAt(u) {
+  const ov = overviewCam(), sc = closeScale();
+  const s = Math.exp(Math.log(ov.s) + (Math.log(sc) - Math.log(ov.s)) * u);
+  const P = [target.x + 0.5, target.y + 0.5];
+  const q0 = [(P[0] - ov.cx) * ov.s, (P[1] - ov.cy) * ov.s];
+  const off = targetOffset();
+  const q = [q0[0] + (off[0] - q0[0]) * u, q0[1] + (off[1] - q0[1]) * u];
+  return { cx: P[0] - q[0] / s, cy: P[1] - q[1] / s, s };
+}
+
+const titleEl = document.getElementById("title");
+let lastNow = performance.now();
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastNow) / 1000);
+  lastNow = now;
+  const el = now - t0;
+
+  // Always rotate
+  rot += dt * 0.06;
+  layout();
+
+  let cam, glow = 0, dim = 0, overlay = 0;
+
+  if (phase === "overview") {
+    cam = overviewCam(); overlay = 1;
+    glow = el > 1200 ? Math.min(1, (el - 1200) / 500) : 0;
+    if (el > T.overview) { phase = "zoomIn"; t0 = now; }
+  } else if (phase === "zoomIn") {
+    const u = ease(Math.min(1, el / T.zoomIn));
+    cam = camAt(u); glow = 1; overlay = 1 - u; dim = u;
+    if (el > T.zoomIn) { phase = "hold"; t0 = now; showCard(target); }
+  } else if (phase === "hold") {
+    cam = camAt(1); glow = 1; dim = 1;
+    if (el > T.hold) { phase = "zoomOut"; t0 = now; hideCard(); }
+  } else { // zoomOut
+    const u = ease(Math.min(1, el / T.zoomOut));
+    cam = camAt(1 - u); glow = 1 - u; overlay = u; dim = 1 - u;
+    if (el > T.zoomOut) { phase = "overview"; t0 = now; target = pick(); }
+  }
+
+  titleEl.style.opacity = overlay;
+  draw(cam, target, glow, dim);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.addEventListener("resize", () => { if (phase === "hold") showCard(target); });
+
+// ---------- CONTROLS ----------
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "ArrowRight") { e.preventDefault(); next(); }
+  if (e.key === "f" || e.key === "F") toggleFs();
+});
+canvas.addEventListener("click", next);
+
+function toggleFs() {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  } catch (e) {}
+}
+document.getElementById("fs").addEventListener("click", toggleFs);
+
+let idleTimer;
+function wake() {
+  document.body.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add("idle"), 3000);
+}
+document.addEventListener("mousemove", wake);
+document.addEventListener("touchstart", wake);
+wake();
+</script>
+</body>
+</html>

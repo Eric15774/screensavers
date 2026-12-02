@@ -3,352 +3,332 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Famous Numbers in Mathematics</title>
+<title>Famous Numbers — Concentration</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; background: #080c1a; overflow: hidden; font-family: Inter, Arial, sans-serif; color: #e9edf5; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  body.idle { cursor: none; }
-  #card {
-    position: fixed; width: min(490px, 90vw); box-sizing: border-box; padding: 24px 26px 22px;
-    background: rgba(10, 14, 30, 0.97); border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-    opacity: 0; transform: translateY(12px); transition: opacity .7s, transform .7s; pointer-events: none;
-  }
-  #card.show { opacity: 1; transform: none; }
-  #card.right { right: 4vw; top: 50%; transform: translateY(calc(-50% + 12px)); }
-  #card.right.show { transform: translateY(-50%); }
-  #card.bottom { left: 0; right: 0; margin: 0 auto; bottom: 2vh; width: min(480px, 94vw); padding: 18px 18px 16px; }
-  .head { display: flex; align-items: center; gap: 16px; }
-  .tile { min-width: 82px; height: 82px; padding: 0 8px; box-sizing: border-box; border-radius: 10px; color: #0a0e1a; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 800; flex: none; }
-  .head h1 { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.2; }
-  .chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; color: #0a0e1a; margin-top: 6px; }
-  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin-top: 16px; }
-  .full { grid-column: 1 / -1; }
-  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8b96ad; margin-bottom: 3px; }
-  .val { font-size: 17px; font-weight: 600; }
-  .txt { font-size: 15px; color: #d3d9e4; line-height: 1.5; }
-  .digits { font-family: "Courier New", Courier, monospace; font-size: 14px; color: #a0aacc; letter-spacing: 0.04em; word-break: break-all; line-height: 1.6; margin-top: 4px; }
-  .ex { margin-top: 14px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 12px; }
-  .ex ul { margin: 4px 0 0; padding-left: 18px; }
-  .ex li { font-size: 15px; color: #d3d9e4; margin: 4px 0; line-height: 1.5; }
-  #card.bottom .head h1 { font-size: 22px; }
-  #card.bottom .facts { gap: 8px 14px; margin-top: 12px; }
-  #card.bottom .val { font-size: 15px; }
-  #card.bottom .txt, #card.bottom .ex li { font-size: 13px; }
-  #card.bottom .digits { font-size: 12px; }
-  #title { position: fixed; left: 24px; top: 18px; transition: opacity 1s; pointer-events: none; }
-  #title h2 { margin: 0; font-size: 22px; font-weight: 800; }
-  #title div { font-size: 13px; color: #8b96ad; margin-top: 3px; }
-  #title .key { margin-top: 6px; color: #b9c2d4; }
-  #title .key span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
-  #fs { position: fixed; right: 16px; top: 14px; background: rgba(255,255,255,.1); color: #e9edf5; border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 7px 12px; font: 600 13px Inter, Arial, sans-serif; cursor: pointer; transition: opacity .6s; }
-  body.idle #fs { opacity: 0; pointer-events: none; }
-  #hint { position: fixed; left: 24px; bottom: 16px; font-size: 12px; color: #6f7a92; transition: opacity .6s; }
-  body.idle #hint { opacity: 0; }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#080c1a;font-family:Inter,Arial,sans-serif;color:#e9edf5;overflow:hidden}
+
+/* ---------- HEADER ---------- */
+#header{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:rgba(8,12,26,0.92);backdrop-filter:blur(8px);border-bottom:1px solid rgba(255,255,255,0.08)}
+#header h1{font-size:20px;font-weight:800}
+#header h1 span{color:#e8c44a}
+.stats{display:flex;gap:18px;font-size:14px;font-weight:600;color:#93a0bf}
+.stats b{color:#e9edf5}
+#newGame{background:#e8c44a;color:#080c1a;border:none;border-radius:8px;padding:6px 14px;font:700 13px Inter,Arial,sans-serif;cursor:pointer;transition:transform .1s}
+#newGame:hover{transform:scale(1.05)}
+#fs{background:rgba(255,255,255,0.1);color:#e9edf5;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 12px;font:600 13px Inter,Arial,sans-serif;cursor:pointer}
+
+/* ---------- BOARD ---------- */
+#board{position:fixed;top:52px;bottom:0;left:0;right:0;display:grid;gap:8px;padding:12px;align-content:center;justify-content:center}
+.card{position:relative;cursor:pointer;border-radius:12px;perspective:800px;transition:transform .12s}
+.card:hover:not(.matched):not(.flipped){transform:scale(1.04)}
+.card-inner{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.card.flipped .card-inner,.card.matched .card-inner{transform:rotateY(180deg)}
+.card-front,.card-back{position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;text-align:center;overflow:hidden}
+.card-front{background:linear-gradient(135deg,#1a2340,#15203a);border:1.5px solid rgba(255,255,255,0.12)}
+.card-front::after{content:"#";font-size:28px;font-weight:800;color:rgba(232,196,74,0.25)}
+.card-back{transform:rotateY(180deg);border:1.5px solid rgba(255,255,255,0.2)}
+.card-back.symbol{background:linear-gradient(135deg,#1c2a4a,#162040);border-color:rgba(232,196,74,0.4)}
+.card-back.symbol .sym{font-size:clamp(22px,3.5vw,38px);font-weight:800;color:#e8c44a}
+.card-back.symbol .cat{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:#93a0bf;margin-top:4px}
+.card-back.name{background:linear-gradient(135deg,#1a2644,#141e38);border-color:rgba(94,170,245,0.4)}
+.card-back.name .nm{font-size:clamp(11px,1.5vw,15px);font-weight:700;color:#5eaaf5;line-height:1.3}
+.card-back.name .val{font-size:clamp(10px,1.2vw,13px);color:#93a0bf;margin-top:3px;font-weight:600}
+.card.matched{pointer-events:none}
+.card.matched .card-back{box-shadow:0 0 20px rgba(80,200,120,0.3)}
+.card.matched .card-back.symbol{border-color:rgba(80,200,120,0.5)}
+.card.matched .card-back.name{border-color:rgba(80,200,120,0.5)}
+.card.wrong .card-back{animation:shake .4s}
+@keyframes shake{20%,60%{transform:rotateY(180deg) translateX(-4px)}40%,80%{transform:rotateY(180deg) translateX(4px)}}
+
+/* ---------- DETAIL PANEL ---------- */
+#detail{position:fixed;right:-420px;top:52px;bottom:0;width:min(400px,85vw);background:rgba(10,14,30,0.97);border-left:1px solid rgba(255,255,255,0.1);padding:24px 22px;overflow-y:auto;transition:right .5s cubic-bezier(.4,0,.2,1);z-index:5}
+#detail.show{right:0}
+#detail .tile{width:72px;height:72px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#0a0e1a;margin-bottom:12px}
+#detail h2{font-size:24px;font-weight:800;margin-bottom:4px}
+#detail .chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:#0a0e1a;margin-bottom:14px}
+#detail .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b96ad;margin:14px 0 3px}
+#detail .txt{font-size:14px;color:#d3d9e4;line-height:1.55}
+#detail .digits{font-family:"Courier New",Courier,monospace;font-size:12px;color:#a0aacc;letter-spacing:.03em;word-break:break-all;line-height:1.6}
+#detail ul{margin:4px 0 0;padding-left:16px}
+#detail li{font-size:14px;color:#d3d9e4;margin:4px 0;line-height:1.5}
+#detail .close-btn{position:absolute;top:12px;right:14px;background:none;border:none;color:#93a0bf;font-size:22px;cursor:pointer;padding:4px 8px;border-radius:6px}
+#detail .close-btn:hover{background:rgba(255,255,255,0.08)}
+
+/* ---------- WIN OVERLAY ---------- */
+#win{position:fixed;inset:0;z-index:20;background:rgba(8,12,26,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .6s}
+#win.show{opacity:1;pointer-events:auto}
+#win h2{font-size:clamp(28px,4vw,48px);font-weight:800;color:#e8c44a}
+#win p{font-size:18px;color:#93a0bf;margin:8px 0 20px}
+#win button{background:#e8c44a;color:#080c1a;border:none;border-radius:10px;padding:10px 24px;font:700 16px Inter,Arial,sans-serif;cursor:pointer}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="title">
-  <h2>Famous Numbers</h2>
-  <div>The constants and quantities that run through all of mathematics</div>
-  <div class="key"><span style="background:#e8c44a"></span>Inner ring: Foundational constants</div>
-  <div class="key"><span style="background:#5eaaf5"></span>Middle ring: Important numbers and sequences</div>
-  <div class="key"><span style="background:#d470d4"></span>Outer ring: Numbers from geometry and analysis</div>
+
+<div id="header">
+  <h1><span>#</span> Famous Numbers</h1>
+  <div class="stats">
+    <div>Matches <b id="matchCount">0</b>/20</div>
+    <div>Moves <b id="moveCount">0</b></div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <button id="newGame">New game</button>
+    <button id="fs">Full screen</button>
+  </div>
 </div>
-<div id="card"></div>
-<button id="fs" type="button">Full screen</button>
-<div id="hint">Click or press Space for the next one</div>
+
+<div id="board"></div>
+
+<div id="detail">
+  <button class="close-btn" id="closeDetail">&times;</button>
+  <div id="detailContent"></div>
+</div>
+
+<div id="win">
+  <h2>All 20 matched!</h2>
+  <p id="winMsg"></p>
+  <button id="playAgain">Play again</button>
+</div>
 
 <script>
 // ---------- DATA ----------
-// [symbol for tile, name, approx value, category, digits string, who/when, what it is, where it shows up (array)]
-
-const INNER = [ // foundational constants
-  ["π", "Pi", "3.14159...", "3.14159265358979323846264338327950288419716939937510...", "Known to ancient civilizations; Archimedes (~250 BC) was one of the first to calculate it rigorously.", "The ratio of any circle's circumference to its diameter. It is irrational and transcendental, meaning it cannot be expressed as a fraction or as the root of any polynomial.", ["Circumference = pi x diameter.", "Area of a circle = pi x r².", "It appears in wave equations, probability (the bell curve), and throughout physics."]],
-  ["e", "Euler's Number", "2.71828...", "2.71828182845904523536028747135266249775724709369995...", "Discovered through compound interest by Jacob Bernoulli (1683). Named after Leonhard Euler.", "The base of the natural logarithm. It is the unique number where the function e to the x equals its own derivative.", ["Compound interest: as you compound more often, the growth approaches e.", "Radioactive decay, population growth, and cooling all use e.", "e to the i-pi + 1 = 0 (Euler's identity)."]],
-  ["φ", "Golden Ratio", "1.61803...", "1.61803398874989484820458683436563811772030917980576...", "Studied by Euclid (~300 BC) as the \"extreme and mean ratio.\" The Greek letter phi was assigned by Mark Barr around 1909.", "The number where (1 + sqrt(5)) / 2. A rectangle with this ratio of sides looks naturally pleasing. It is closely tied to the Fibonacci sequence.", ["Each Fibonacci number divided by the one before it gets closer and closer to phi.", "Appears in leaf arrangements, shell spirals, and flower petal counts.", "Used in art, architecture, and design for balanced proportions."]],
-  ["i", "Imaginary Unit", "sqrt(-1)", "", "Introduced by Girolamo Cardano (1545) for solving cubic equations. Named \"imaginary\" by Rene Descartes.", "The square root of negative one. It is not on the number line but opens up an entire new dimension of numbers (complex numbers, written a + bi).", ["Electrical engineering uses j (same thing) for alternating current.", "Quantum mechanics relies on complex numbers throughout.", "i squared = -1, i cubed = -i, i to the fourth = 1, then it repeats."]],
-  ["0", "Zero", "0", "", "Independently developed in Mesopotamia, India, and the Maya world. The Indian mathematician Brahmagupta (628 AD) wrote rules for arithmetic with zero.", "The additive identity. It is both nothing and one of the most important inventions in human thought. Without it, place-value number systems (like ours) could not work.", ["Any number plus zero is itself. Any number times zero is zero.", "Division by zero is undefined.", "Zero is even, it is an integer, and it is neither positive nor negative."]],
-  ["1", "One (Unity)", "1", "", "As old as counting itself. The concept of a \"unit\" is foundational in every number system.", "The multiplicative identity. Any number times 1 is itself. It is the building block from which all natural numbers are constructed by repeated addition.", ["1 is not considered prime (by modern convention) because primes must have exactly two distinct factors.", "Any number raised to the power of 1 is itself. Any number raised to the power of 0 is 1.", "1 is the first triangular number, the first square number, and the first cube number."]],
-  ["∞", "Infinity", "not a number", "", "The concept appears in ancient Greek and Indian philosophy. Georg Cantor (1870s-1890s) made it rigorous, showing there are different sizes of infinity.", "Not a number but a concept: something without any limit. You cannot reach it by counting. Cantor proved that the infinity of real numbers is strictly larger than the infinity of whole numbers.", ["The sum 1 + 1/2 + 1/4 + 1/8 + ... approaches 2 but never exceeds it.", "There is no largest prime number (Euclid proved this around 300 BC).", "Some infinities are bigger than others: there are more real numbers than integers."]],
+const NUMBERS = [
+  {sym:"π", name:"Pi", val:"3.14159...", cat:"Foundational", color:"#e8c44a",
+   digits:"3.14159265358979323846264338327950288419716939937510...",
+   who:"Known to ancient civilizations; Archimedes (~250 BC) was one of the first to calculate it rigorously.",
+   what:"The ratio of any circle's circumference to its diameter. Irrational and transcendental.",
+   where:["Circumference = pi x diameter","Area of a circle = pi x r squared","Appears in wave equations, probability, and throughout physics"]},
+  {sym:"e", name:"Euler's Number", val:"2.71828...", cat:"Foundational", color:"#e8c44a",
+   digits:"2.71828182845904523536028747135266249775724709369995...",
+   who:"Discovered through compound interest by Jacob Bernoulli (1683). Named after Leonhard Euler.",
+   what:"The base of the natural logarithm. The unique number where e to the x equals its own derivative.",
+   where:["Compound interest approaches e as you compound more often","Radioactive decay, population growth, and cooling","Euler's identity: e to the i-pi + 1 = 0"]},
+  {sym:"φ", name:"Golden Ratio", val:"1.61803...", cat:"Foundational", color:"#e8c44a",
+   digits:"1.61803398874989484820458683436563811772030917980576...",
+   who:"Studied by Euclid (~300 BC) as the \"extreme and mean ratio.\"",
+   what:"Equal to (1 + sqrt(5)) / 2. A rectangle with this ratio of sides looks naturally pleasing.",
+   where:["Fibonacci ratios approach phi","Leaf arrangements, shell spirals, flower petal counts","Used in art, architecture, and design"]},
+  {sym:"i", name:"Imaginary Unit", val:"sqrt(-1)", cat:"Foundational", color:"#e8c44a",
+   digits:"",
+   who:"Introduced by Girolamo Cardano (1545) for solving cubic equations.",
+   what:"The square root of negative one. Opens up complex numbers (a + bi).",
+   where:["Electrical engineering uses j (same thing) for AC","Quantum mechanics relies on complex numbers","i squared = -1, i cubed = -i, i to the fourth = 1"]},
+  {sym:"0", name:"Zero", val:"The additive identity", cat:"Foundational", color:"#e8c44a",
+   digits:"",
+   who:"Independently developed in Mesopotamia, India, and the Maya world. Brahmagupta (628 AD) wrote rules for it.",
+   what:"Both nothing and one of the most important inventions in human thought. Without it, place-value systems could not work.",
+   where:["Any number plus zero is itself","Division by zero is undefined","Zero is even, an integer, and neither positive nor negative"]},
+  {sym:"1", name:"Unity", val:"The multiplicative identity", cat:"Foundational", color:"#e8c44a",
+   digits:"",
+   who:"As old as counting itself.",
+   what:"Any number times 1 is itself. The building block from which all natural numbers are constructed.",
+   where:["1 is not considered prime (must have exactly two distinct factors)","Any number to the power of 0 is 1","1 is the first triangular, square, and cube number"]},
+  {sym:"∞", name:"Infinity", val:"Not a number", cat:"Foundational", color:"#e8c44a",
+   digits:"",
+   who:"Georg Cantor (1870s-1890s) made it rigorous, showing different sizes of infinity.",
+   what:"A concept, not a number: something without any limit. Cantor proved the infinity of reals is larger than the infinity of integers.",
+   where:["1 + 1/2 + 1/4 + 1/8 + ... approaches 2 but never exceeds it","There is no largest prime (Euclid, ~300 BC)","Some infinities are bigger than others"]},
+  {sym:"√2", name:"Square Root of 2", val:"1.41421...", cat:"Important", color:"#5eaaf5",
+   digits:"1.41421356237309504880168872420969807856967187537694...",
+   who:"The Pythagoreans (~500 BC) proved it irrational, reportedly causing a philosophical crisis.",
+   what:"The diagonal of a unit square. The first number proven to be irrational.",
+   where:["A right triangle with two sides of 1 has hypotenuse sqrt(2)","A4/A3 paper sizes use the ratio sqrt(2)","Called Pythagoras' constant"]},
+  {sym:"√3", name:"Square Root of 3", val:"1.73205...", cat:"Important", color:"#5eaaf5",
+   digits:"1.73205080756887729352744634150587236694280525381038...",
+   who:"Known since antiquity from equilateral triangle geometry.",
+   what:"The height-to-half-base ratio of an equilateral triangle. tan(60 degrees) = sqrt(3).",
+   where:["Space diagonal of a unit cube is sqrt(3)","Three-phase electrical power uses sqrt(3)","Also called Theodorus' constant"]},
+  {sym:"γ", name:"Euler-Mascheroni", val:"0.57721...", cat:"Important", color:"#5eaaf5",
+   digits:"0.57721566490153286060651209008240243104215933593992...",
+   who:"Defined by Euler (1735) and later studied by Mascheroni.",
+   what:"How much the harmonic series (1 + 1/2 + 1/3 + ...) overshoots ln(n) as n grows.",
+   where:["Appears in number theory and the distribution of primes","Still unknown whether it is rational or irrational","One of the great unsolved problems in mathematics"]},
+  {sym:"τ", name:"Tau", val:"6.28318...", cat:"Important", color:"#5eaaf5",
+   digits:"6.28318530717958647692528676655900559234616489125536...",
+   who:"Advocated by Bob Palais (2001) and popularized by Michael Hartl's Tau Manifesto (2010).",
+   what:"Exactly 2 times pi. Some argue tau is more natural because a full circle is tau radians.",
+   where:["A full circle = tau radians = 360 degrees","Circumference = tau x r","Celebrated on June 28 (6/28), Tau Day"]},
+  {sym:"-1", name:"Negative One", val:"The first negative integer", cat:"Important", color:"#5eaaf5",
+   digits:"",
+   who:"Negative numbers accepted in Indian math by 600 AD; Europeans resisted until the 1600s.",
+   what:"Flips the sign of anything it multiplies. Connects to imaginary numbers: i squared = -1.",
+   where:["(-1) x (-1) = 1","In Euler's identity, e to the i-pi equals exactly -1","Even powers give 1; odd powers give -1"]},
+  {sym:"Fn", name:"Fibonacci Numbers", val:"1, 1, 2, 3, 5, 8, 13...", cat:"Important", color:"#5eaaf5",
+   digits:"",
+   who:"Described by Leonardo of Pisa (Fibonacci) in 1202, in a problem about breeding rabbits.",
+   what:"Each number is the sum of the two before it. Ratios between consecutive terms approach the golden ratio.",
+   where:["Sunflower seeds, pinecones, and pineapple scales come in Fibonacci counts","Number of ways to climb n stairs (1 or 2 at a time)","Used in stock market analysis (Fibonacci retracement)"]},
+  {sym:"2", name:"Two", val:"The only even prime", cat:"Important", color:"#5eaaf5",
+   digits:"",
+   who:"Fundamental to all civilizations. Central to Pythagorean thinking about odd vs. even.",
+   what:"The smallest and only even prime number. The base of binary, which all computers use.",
+   where:["Every integer is either even or odd","Binary: computers use powers of 2","Twin primes are separated by exactly 2"]},
+  {sym:"Pn", name:"The Primes", val:"2, 3, 5, 7, 11, 13...", cat:"Important", color:"#5eaaf5",
+   digits:"",
+   who:"Euclid proved there are infinitely many (~300 BC).",
+   what:"Numbers divisible only by 1 and themselves. The atoms of multiplication: every whole number has a unique prime factorization.",
+   where:["The largest known prime has over 41 million digits","Internet encryption depends on factoring large numbers into primes","The Riemann Hypothesis about their pattern is one of math's greatest unsolved problems"]},
+  {sym:"δs", name:"Silver Ratio", val:"2.41421...", cat:"Analysis", color:"#d470d4",
+   digits:"2.41421356237309504880168872420969807856967187537694...",
+   who:"Known since antiquity; studied in connection with the regular octagon.",
+   what:"Equal to 1 + sqrt(2). To the octagon what the golden ratio is to the pentagon.",
+   where:["Ratio of diagonal to side of a regular octagon","Connected to the Pell number sequence","Paper sizes (A4) relate to 1/(silver ratio - 1)"]},
+  {sym:"ln 2", name:"Natural Log of 2", val:"0.69314...", cat:"Analysis", color:"#d470d4",
+   digits:"0.69314718055994530941723212145817656807550013436025...",
+   who:"Computed by Nicholas Mercator (1668) using the series 1 - 1/2 + 1/3 - 1/4 + ...",
+   what:"The doubling time constant. If something grows continuously at rate r, it doubles every ln(2)/r units.",
+   where:["Half-life = ln(2) / decay constant","Connects binary logs to natural logs","The alternating harmonic series = ln(2)"]},
+  {sym:"√5", name:"Square Root of 5", val:"2.23606...", cat:"Analysis", color:"#d470d4",
+   digits:"2.23606797749978969640917366873127623544061835961152...",
+   who:"Known to the ancient Greeks, crucial to the golden ratio.",
+   what:"Appears in the golden ratio formula: phi = (1 + sqrt(5)) / 2.",
+   where:["Diagonal of a 1 x 2 rectangle","Binet's formula gives any Fibonacci number using sqrt(5)","Geometry of the regular pentagon"]},
+  {sym:"Ω", name:"Omega Constant", val:"0.56714...", cat:"Analysis", color:"#d470d4",
+   digits:"0.56714329040978387299996866221035554975381578718651...",
+   who:"Defined through the Lambert W function, formalized in the 1990s.",
+   what:"The unique number where x times e to the x = 1. A fixed point connecting exponentials and logarithms.",
+   where:["Omega = e to the power of negative omega","Value W(1) of the Lambert W function","Appears in combinatorics and time-delay equations"]},
+  {sym:"ζ(3)", name:"Apery's Constant", val:"1.20205...", cat:"Analysis", color:"#d470d4",
+   digits:"1.20205690315959428539973816151144999076498629234049...",
+   who:"Roger Apery stunned mathematicians in 1978 by proving it irrational.",
+   what:"The sum of reciprocals of perfect cubes: 1 + 1/8 + 1/27 + 1/64 + ... No closed form with pi is known.",
+   where:["Appears in quantum electrodynamics","Whether it is transcendental remains open","One of the great surprises of 20th-century math"]},
 ];
 
-const MIDDLE = [ // important numbers and sequences
-  ["√2", "Square Root of 2", "1.41421...", "1.41421356237309504880168872420969807856967187537694...", "The Pythagoreans (~500 BC) proved it was irrational, reportedly causing a philosophical crisis.", "The length of the diagonal of a square with side length 1. It was the first number proven to be irrational (cannot be written as a fraction).", ["A right triangle with two sides of 1 has a hypotenuse of sqrt(2).", "Paper sizes (A4, A3, etc.) use the ratio sqrt(2) so they scale perfectly when folded in half.", "It is called Pythagoras' constant."]],
-  ["√3", "Square Root of 3", "1.73205...", "1.73205080756887729352744634150587236694280525381038...", "Known since antiquity from the geometry of equilateral triangles.", "The ratio of the height of an equilateral triangle to half its base. Important in trigonometry: tan(60 degrees) = sqrt(3).", ["The diagonal across the face of a unit cube is sqrt(2); the space diagonal is sqrt(3).", "The voltage relationship in three-phase electrical power uses sqrt(3).", "Also called Theodorus' constant."]],
-  ["γ", "Euler-Mascheroni", "0.57721...", "0.57721566490153286060651209008240243104215933593992...", "Defined by Leonhard Euler (1735) and later studied by Lorenzo Mascheroni.", "The difference between the harmonic series (1 + 1/2 + 1/3 + 1/4 + ...) and the natural logarithm. It measures how the harmonic series overshoots ln(n) as n grows.", ["Appears in number theory, the distribution of primes, and many infinite series.", "Still unknown whether it is rational or irrational (one of the great unsolved problems).", "Sometimes called Euler's gamma, not to be confused with the Gamma function."]],
-  ["τ", "Tau", "6.28318...", "6.28318530717958647692528676655900559234616489125536...", "Advocated by Bob Palais (2001) and popularized by Michael Hartl (2010) in The Tau Manifesto.", "Exactly 2 times pi. Some mathematicians argue tau is more natural because a full circle is tau radians, not 2-pi radians, making many formulas simpler.", ["A full circle = tau radians = 360 degrees.", "Circumference = tau x r (simpler than 2 pi r).", "Celebrated on June 28 (6/28), Tau Day."]],
-  ["-1", "Negative One", "-1", "", "Negative numbers were slow to gain acceptance. Indian mathematicians used them by 600 AD; European mathematicians resisted them until the 1600s.", "The first negative integer. It flips the sign of anything it multiplies, and it connects to imaginary numbers through i squared = -1 and to Euler's identity: e to the i-pi = -1.", ["(-1) x (-1) = 1. Multiplying by -1 reflects a point across zero.", "In Euler's identity, e to the i-pi equals exactly -1.", "Raising -1 to an even power gives 1; to an odd power gives -1."]],
-  ["Fn", "Fibonacci Numbers", "1, 1, 2, 3, 5, 8, 13...", "", "Described by Leonardo of Pisa (Fibonacci) in 1202, in a problem about breeding rabbits. The sequence was known in Indian mathematics centuries earlier.", "Each number is the sum of the two before it: 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144... The ratios between consecutive terms approach the golden ratio.", ["Sunflower seed spirals, pinecone rows, and pineapple scales come in Fibonacci counts.", "The number of ways to climb n stairs (1 or 2 at a time) is a Fibonacci number.", "Fibonacci numbers appear in stock market analysis (Fibonacci retracement)."]],
-  ["2", "Two", "2", "", "Fundamental to all civilizations. The only even prime was central to Pythagorean thinking about odd vs. even.", "The smallest and only even prime number. It is the base of the binary system that all computers use and divides the integers into two camps: even and odd.", ["Every integer is either even (divisible by 2) or odd.", "Binary: computers represent everything with 0s and 1s (powers of 2).", "2 is the first prime, and the gap between twin primes is exactly 2."]],
-  ["p_n", "Primes", "2, 3, 5, 7, 11, 13...", "", "Euclid proved there are infinitely many (~300 BC). The search for patterns in primes continues today.", "Numbers divisible only by 1 and themselves. They are the atoms of multiplication: every whole number greater than 1 can be written as a unique product of primes.", ["The largest known prime (as of 2024) has over 41 million digits.", "Encryption on the internet depends on the difficulty of factoring large numbers into primes.", "The Riemann Hypothesis, about the pattern of primes, is one of math's greatest unsolved problems."]],
-];
+// ---------- GAME STATE ----------
+let cards = [], first = null, second = null, locked = false;
+let matches = 0, moves = 0;
 
-const OUTER = [ // geometry and analysis
-  ["δs", "Silver Ratio", "2.41421...", "2.41421356237309504880168872420969807856967187537694...", "Known since antiquity; studied in connection with the regular octagon.", "Equal to 1 + sqrt(2). The silver ratio is to the regular octagon what the golden ratio is to the regular pentagon. It appears in Pell numbers the way phi appears in Fibonacci numbers.", ["The ratio of the diagonal to the side of a regular octagon.", "Paper sizes like A4 have aspect ratio sqrt(2), which is 1 / (silver ratio - 1).", "The Pell sequence (0, 1, 2, 5, 12, 29, ...) converges to the silver ratio."]],
-  ["ln2", "Natural Log of 2", "0.69314...", "0.69314718055994530941723212145817656807550013436025...", "Computed by Nicholas Mercator (1668) using the series ln(2) = 1 - 1/2 + 1/3 - 1/4 + ...", "The time constant for doubling. If something grows continuously at rate r, it doubles every ln(2)/r time units. It bridges exponential growth to doubling time.", ["Half-life formula: t_half = ln(2) / decay constant.", "In computing, log base 2 of n = ln(n) / ln(2), connecting binary to natural logs.", "The alternating harmonic series 1 - 1/2 + 1/3 - 1/4 + ... = ln(2)."]],
-  ["√5", "Square Root of 5", "2.23606...", "2.23606797749978969640917366873127623544061835961152...", "Known to the ancient Greeks, crucial to the golden ratio.", "Appears directly in the golden ratio formula: phi = (1 + sqrt(5)) / 2. It connects the Fibonacci sequence, the golden ratio, and the geometry of the regular pentagon.", ["The diagonal of a 1 x 2 rectangle is sqrt(5) (by the Pythagorean theorem).", "Binet's formula gives any Fibonacci number directly using sqrt(5).", "The continued fraction of sqrt(5) has a simple repeating pattern."]],
-  ["Ω", "Omega Constant", "0.56714...", "0.56714329040978387299996866221035554975381578718651...", "Defined through the Lambert W function, formalized in the 1990s though the underlying equation was known earlier.", "The unique number where x times e to the x = 1, or equivalently, e to the negative omega = omega. It is a fixed point that connects exponentials and logarithms.", ["Omega = e to the power of negative omega.", "It is the value W(1) of the Lambert W function.", "Appears in combinatorics (counting tree structures) and time-delay equations."]],
-  ["ζ(3)", "Apery's Constant", "1.20205...", "1.20205690315959428539973816151144999076498629234049...", "Roger Apery stunned mathematicians in 1978 by proving this number is irrational. The proof was so unexpected that many initially doubted it.", "The sum 1 + 1/8 + 1/27 + 1/64 + ... (the reciprocals of perfect cubes). It is a value of the Riemann zeta function, but unlike zeta(2) = pi squared over 6, no closed form with pi is known.", ["Appears in quantum electrodynamics and number theory.", "Whether it is transcendental remains an open question.", "Apery's proof of its irrationality was one of the great surprises of 20th-century math."]],
-  ["δ", "Feigenbaum Delta", "4.66920...", "4.66920160910299067185320382046620161725818557747576...", "Discovered by Mitchell Feigenbaum (1975) while studying how systems become chaotic.", "A universal constant of chaos. When a system (like a dripping faucet or population model) transitions from order to chaos, the ratios of successive period-doubling intervals approach this number, regardless of the system.", ["Applies to the logistic map, fluid turbulence, electronic circuits, and many other systems.", "It is the same number whether the system is biological, physical, or mathematical.", "Its universality was one of the great discoveries in chaos theory."]],
-  ["e^π", "Gelfond's Constant", "23.1406...", "23.1406926327792690057290863679485473802661062426002...", "Proved transcendental by Aleksandr Gelfond (1934) as a consequence of the Gelfond-Schneider theorem.", "e raised to the power of pi. Despite being built from two transcendental numbers, it took deep mathematics to prove the result is also transcendental.", ["By Euler's identity, e to the i-pi = -1, so e to the pi = (-1) to the power -i.", "Gelfond's theorem: if a and b are algebraic (b irrational), then a to the b is transcendental.", "Ramanujan found remarkable near-integer expressions close to e to the pi."]],
-  ["C", "Champernowne", "0.12345...", "0.1234567891011121314151617181920212223...", "Defined by David Champernowne (1933) while still an undergraduate at Cambridge.", "Made by writing every positive integer in a row after a decimal point: 0.123456789101112131415... It is one of the simplest known normal numbers, meaning every digit and digit sequence appears with equal frequency.", ["In base 10, every possible string of digits (like 999999) appears somewhere.", "It is transcendental.", "One of very few numbers proven to be normal, though almost all numbers are believed to be."]],
-];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-// ---------- RING CONFIG ----------
-const RING_CFG = [
-  { data: INNER,  r: 2.4,  color: "#e8c44a", bg: "232,196,74",  label: "Foundational constant" },
-  { data: MIDDLE, r: 4.6,  color: "#5eaaf5", bg: "94,170,245",  label: "Important number" },
-  { data: OUTER,  r: 6.9,  color: "#d470d4", bg: "212,112,212", label: "Geometry and analysis" },
-];
+function buildBoard() {
+  matches = 0; moves = 0; first = null; second = null; locked = false;
+  document.getElementById("matchCount").textContent = "0";
+  document.getElementById("moveCount").textContent = "0";
+  document.getElementById("win").classList.remove("show");
+  hideDetail();
 
-const ITEMS = [];
-RING_CFG.forEach((cfg, ri) => {
-  const n = cfg.data.length;
-  cfg.data.forEach((d, i) => {
-    ITEMS.push({
-      ring: cfg.r, ringIdx: ri,
-      a0: i * 2 * Math.PI / n,
-      sym: d[0], name: d[1], approx: d[2], digits: d[3],
-      who: d[4], what: d[5], where: d[6],
-      color: cfg.color, bgRgb: cfg.bg, catLabel: cfg.label,
-      x: 0, y: 0
-    });
+  cards = [];
+  NUMBERS.forEach((n, idx) => {
+    cards.push({type:"symbol", idx, data:n});
+    cards.push({type:"name", idx, data:n});
   });
-});
+  shuffle(cards);
 
-const EXTENT = 7.6;
+  const total = cards.length; // 40
+  const board = document.getElementById("board");
+  const W = window.innerWidth, H = window.innerHeight - 52;
+  let cols, rows;
+  if (W > H * 1.1) { cols = 10; rows = 4; }
+  else if (W > H * 0.75) { cols = 8; rows = 5; }
+  else { cols = 5; rows = 8; }
 
-// ---------- ROTATION ----------
-let rot = 0;
-function layout() {
-  for (const it of ITEMS) {
-    const dir = it.ringIdx % 2 === 0 ? 1 : -1;
-    const speed = 0.35 + (2 - it.ringIdx) * 0.1;
-    const a = it.a0 + rot * dir * speed;
-    it.x = it.ring * Math.sin(a) - 0.5;
-    it.y = -it.ring * Math.cos(a) - 0.5;
-  }
-}
-layout();
+  const gapPx = 8;
+  const availW = W - 24 - (cols - 1) * gapPx;
+  const availH = H - 24 - (rows - 1) * gapPx;
+  const cellW = Math.min(Math.floor(availW / cols), 150);
+  const cellH = Math.min(Math.floor(availH / rows), 120);
 
-// ---------- CANVAS ----------
-const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
-let W = 0, H = 0;
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-window.addEventListener("resize", resize); resize();
+  board.style.gridTemplateColumns = `repeat(${cols}, ${cellW}px)`;
+  board.style.gridTemplateRows = `repeat(${rows}, ${cellH}px)`;
+  board.innerHTML = "";
 
-function overviewCam() {
-  const narrow = W < 700;
-  const L = 16, R = 16, Tp = narrow ? 180 : 30, B = 30;
-  const span = 2 * EXTENT + 1;
-  const s = Math.min((W - L - R) / (2 * EXTENT), (H - Tp - B) / span);
-  const bx = (L + W - R) / 2, by = (Tp + H - B) / 2;
-  return { cx: 0 - (bx - W / 2) / s, cy: -0.5 - (by - H / 2) / s, s };
-}
-function landscape() { return W > 760 && W > H; }
-function closeScale() { return landscape() ? Math.min(W / 7, H / 4.6) : Math.min(W / 3.6, H / 7); }
-function targetOffset() { return landscape() ? [-W * 0.23, 0] : [0, -H * 0.3]; }
-function toScreen(x, y, cam) { return [W / 2 + (x - cam.cx) * cam.s, H / 2 + (y - cam.cy) * cam.s]; }
+  cards.forEach((c, i) => {
+    const el = document.createElement("div");
+    el.className = "card";
+    el.dataset.index = i;
 
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-function fitFont(text, weight, size, maxW) {
-  ctx.font = `${weight} ${size}px Inter, Arial`;
-  const w = ctx.measureText(text).width;
-  if (w > maxW) { size = Math.floor(size * maxW / w); ctx.font = `${weight} ${size}px Inter, Arial`; }
-}
-
-function draw(cam, target, glow, dim) {
-  ctx.fillStyle = "#080c1a"; ctx.fillRect(0, 0, W, H);
-  const s = cam.s, gap = Math.max(1.5, s * 0.07), r = Math.max(2, s * 0.08);
-  ctx.textAlign = "center";
-
-  const [hx, hy] = toScreen(0, 0, cam);
-  ctx.lineWidth = Math.max(1, s * 0.02);
-  for (const cfg of RING_CFG) {
-    ctx.strokeStyle = `rgba(${cfg.bg},${0.18 - 0.1 * dim})`;
-    ctx.beginPath(); ctx.arc(hx, hy, cfg.r * s, 0, 6.283); ctx.stroke();
-  }
-
-  // Hub
-  const hubR = s * 1.1;
-  const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, hubR);
-  hg.addColorStop(0, "rgba(255,255,255,0.12)"); hg.addColorStop(1, "rgba(255,255,255,0.02)");
-  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, hubR, 0, 6.283); ctx.fill();
-
-  // Hub decorative digits
-  ctx.save();
-  ctx.fillStyle = `rgba(255,255,255,${0.06 - 0.04 * dim})`;
-  ctx.font = `600 ${Math.round(s * 0.28)}px "Courier New", monospace`;
-  const piDigits = "3141592653589793238462643383279502884197";
-  for (let i = 0; i < 40; i++) {
-    const a = i * 0.157 + rot * 0.2;
-    const dr = s * 0.5 + (i % 5) * s * 0.12;
-    ctx.fillText(piDigits[i], hx + dr * Math.cos(a), hy + dr * Math.sin(a));
-  }
-  ctx.restore();
-
-  ctx.fillStyle = `rgba(233,237,245,${0.9 - 0.55 * dim})`;
-  ctx.font = `800 ${Math.round(s * 0.5)}px Inter, Arial`;
-  ctx.fillText("#", hx, hy + s * 0.17);
-
-  // Items
-  for (const it of ITEMS) {
-    const [sx, sy] = toScreen(it.x, it.y, cam);
-    if (sx > W + s || sy > H + s || sx + s < -s || sy + s < -s) continue;
-    ctx.globalAlpha = it === target ? 1 : 1 - 0.55 * dim;
-    ctx.fillStyle = it.color;
-    roundRect(sx + gap / 2, sy + gap / 2, s - gap, s - gap, r); ctx.fill();
-    ctx.fillStyle = "#0a0e1a";
-    const inner = s * 0.86;
-    fitFont(it.sym, 800, Math.round(s * 0.32), inner);
-    ctx.fillText(it.sym, sx + s / 2, sy + s * 0.46);
-    if (s > 32) {
-      fitFont(it.name, 600, Math.round(s * 0.1), inner);
-      ctx.fillText(it.name, sx + s / 2, sy + s * 0.66);
+    let backClass, backHTML;
+    if (c.type === "symbol") {
+      backClass = "symbol";
+      backHTML = `<div class="sym">${c.data.sym}</div><div class="cat">${c.data.cat}</div>`;
+    } else {
+      backClass = "name";
+      backHTML = `<div class="nm">${c.data.name}</div>` + (c.data.val ? `<div class="val">${c.data.val}</div>` : "");
     }
-    if (s > 50) {
-      fitFont(it.approx, 400, Math.round(s * 0.09), inner);
-      ctx.fillStyle = "rgba(10,14,26,0.55)";
-      ctx.fillText(it.approx, sx + s / 2, sy + s * 0.82);
-    }
-    ctx.globalAlpha = 1;
+
+    el.innerHTML = `<div class="card-inner"><div class="card-front"></div><div class="card-back ${backClass}">${backHTML}</div></div>`;
+    el.addEventListener("click", () => flipCard(i, el));
+    board.appendChild(el);
+  });
+}
+
+function flipCard(i, el) {
+  if (locked) return;
+  if (el.classList.contains("flipped") || el.classList.contains("matched")) return;
+  if (first && first.el === el) return;
+
+  el.classList.add("flipped");
+
+  if (!first) {
+    first = {i, el, card: cards[i]};
+    return;
   }
 
-  if (target && glow > 0) {
-    const [sx, sy] = toScreen(target.x, target.y, cam);
-    const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 300);
-    ctx.strokeStyle = `rgba(255,255,255,${glow * pulse})`;
-    ctx.lineWidth = Math.max(3, s * 0.05);
-    ctx.shadowColor = "white"; ctx.shadowBlur = 18 * glow;
-    roundRect(sx, sy, s, s, r); ctx.stroke(); ctx.shadowBlur = 0;
-  }
-}
+  second = {i, el, card: cards[i]};
+  moves++;
+  document.getElementById("moveCount").textContent = moves;
+  locked = true;
 
-// ---------- CARD ----------
-const card = document.getElementById("card");
-function showCard(it) {
-  const digitBlock = it.digits
-    ? `<div><div class="label">First digits</div><div class="digits">${it.digits}</div></div>`
-    : '';
-  const approxLine = it.approx && it.approx !== "not a number"
-    ? `<div><div class="label">Approximately</div><div class="val">${it.approx}</div></div>`
-    : '';
-
-  card.innerHTML = `
-    <div class="head">
-      <div class="tile" style="background:${it.color}"><span style="font-weight:800">${it.sym}</span></div>
-      <div>
-        <h1>${it.name}</h1>
-        <span class="chip" style="background:${it.color}">${it.catLabel}</span>
-      </div>
-    </div>
-    <div class="facts">
-      ${approxLine}
-      ${digitBlock}
-      <div class="full"><div class="label">History</div><div class="txt">${it.who}</div></div>
-      <div class="full"><div class="label">What it is</div><div class="txt">${it.what}</div></div>
-    </div>
-    <div class="ex">
-      <div class="label">Where it shows up</div>
-      <ul>${it.where.map(e => `<li>${e}</li>`).join("")}</ul>
-    </div>`;
-  card.className = (landscape() ? "right" : "bottom") + " show";
-}
-function hideCard() { card.className = card.className.replace(" show", ""); }
-
-// ---------- ANIMATION ----------
-const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-const T = { overview: 3000, zoomIn: 4000, hold: 13000, zoomOut: 3000 };
-let phase = "overview", t0 = performance.now(), last = [];
-
-function pick() {
-  let d;
-  do { d = ITEMS[Math.floor(Math.random() * ITEMS.length)]; } while (last.includes(d));
-  last.push(d); if (last.length > 15) last.shift();
-  return d;
-}
-let target = pick();
-
-function next() {
-  if (phase === "hold") { phase = "zoomOut"; t0 = performance.now(); hideCard(); }
-  else if (phase === "overview") { phase = "zoomIn"; t0 = performance.now(); }
-}
-
-function camAt(u) {
-  const ov = overviewCam(), sc = closeScale();
-  const s = Math.exp(Math.log(ov.s) + (Math.log(sc) - Math.log(ov.s)) * u);
-  const P = [target.x + 0.5, target.y + 0.5];
-  const q0 = [(P[0] - ov.cx) * ov.s, (P[1] - ov.cy) * ov.s];
-  const off = targetOffset();
-  const q = [q0[0] + (off[0] - q0[0]) * u, q0[1] + (off[1] - q0[1]) * u];
-  return { cx: P[0] - q[0] / s, cy: P[1] - q[1] / s, s };
-}
-
-const titleEl = document.getElementById("title");
-let lastNow = performance.now();
-
-function frame(now) {
-  const dt = Math.min(0.05, (now - lastNow) / 1000);
-  lastNow = now;
-  const el = now - t0;
-  rot += dt * 0.055;
-  layout();
-
-  let cam, glow = 0, dim = 0, overlay = 0;
-  if (phase === "overview") {
-    cam = overviewCam(); overlay = 1;
-    glow = el > 1200 ? Math.min(1, (el - 1200) / 500) : 0;
-    if (el > T.overview) { phase = "zoomIn"; t0 = now; }
-  } else if (phase === "zoomIn") {
-    const u = ease(Math.min(1, el / T.zoomIn));
-    cam = camAt(u); glow = 1; overlay = 1 - u; dim = u;
-    if (el > T.zoomIn) { phase = "hold"; t0 = now; showCard(target); }
-  } else if (phase === "hold") {
-    cam = camAt(1); glow = 1; dim = 1;
-    if (el > T.hold) { phase = "zoomOut"; t0 = now; hideCard(); }
+  if (first.card.idx === second.card.idx && first.card.type !== second.card.type) {
+    setTimeout(() => {
+      first.el.classList.add("matched");
+      second.el.classList.add("matched");
+      matches++;
+      document.getElementById("matchCount").textContent = matches;
+      showDetail(first.card.data);
+      first = null; second = null; locked = false;
+      if (matches === 20) {
+        setTimeout(() => {
+          document.getElementById("winMsg").textContent = `You found all 20 pairs in ${moves} moves!`;
+          document.getElementById("win").classList.add("show");
+        }, 1200);
+      }
+    }, 500);
   } else {
-    const u = ease(Math.min(1, el / T.zoomOut));
-    cam = camAt(1 - u); glow = 1 - u; overlay = u; dim = 1 - u;
-    if (el > T.zoomOut) { phase = "overview"; t0 = now; target = pick(); }
+    first.el.classList.add("wrong");
+    second.el.classList.add("wrong");
+    setTimeout(() => {
+      first.el.classList.remove("flipped","wrong");
+      second.el.classList.remove("flipped","wrong");
+      first = null; second = null; locked = false;
+    }, 900);
   }
-
-  titleEl.style.opacity = overlay;
-  draw(cam, target, glow, dim);
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-window.addEventListener("resize", () => { if (phase === "hold") showCard(target); });
+
+// ---------- DETAIL PANEL ----------
+function showDetail(n) {
+  const dc = document.getElementById("detailContent");
+  const digitsBlock = n.digits ? `<div class="label">First digits</div><div class="digits">${n.digits}</div>` : "";
+  dc.innerHTML = `
+    <div class="tile" style="background:${n.color}">${n.sym}</div>
+    <h2>${n.name}</h2>
+    <span class="chip" style="background:${n.color}">${n.cat}</span>
+    ${n.val ? `<div class="label">Value</div><div class="txt">${n.val}</div>` : ""}
+    ${digitsBlock}
+    <div class="label">History</div><div class="txt">${n.who}</div>
+    <div class="label">What it is</div><div class="txt">${n.what}</div>
+    <div class="label">Where it shows up</div>
+    <ul>${n.where.map(w => `<li>${w}</li>`).join("")}</ul>`;
+  document.getElementById("detail").classList.add("show");
+}
+function hideDetail() { document.getElementById("detail").classList.remove("show"); }
+document.getElementById("closeDetail").addEventListener("click", hideDetail);
 
 // ---------- CONTROLS ----------
-document.addEventListener("keydown", e => {
-  if (e.code === "Space" || e.code === "ArrowRight") { e.preventDefault(); next(); }
-  if (e.key === "f" || e.key === "F") toggleFs();
-});
-canvas.addEventListener("click", next);
-function toggleFs() {
+document.getElementById("newGame").addEventListener("click", buildBoard);
+document.getElementById("playAgain").addEventListener("click", buildBoard);
+document.getElementById("fs").addEventListener("click", () => {
   try {
     if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen().catch(() => {});
-  } catch (e) {}
-}
-document.getElementById("fs").addEventListener("click", toggleFs);
-let idleTimer;
-function wake() { document.body.classList.remove("idle"); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add("idle"), 3000); }
-document.addEventListener("mousemove", wake); document.addEventListener("touchstart", wake); wake();
+    else document.documentElement.requestFullscreen().catch(()=>{});
+  } catch(e){}
+});
+window.addEventListener("resize", () => { if (matches === 0 && moves === 0) buildBoard(); });
+
+buildBoard();
 </script>
 </body>
 </html>

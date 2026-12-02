@@ -55,7 +55,7 @@ body.idle #count label,body.idle #count input{cursor:none}
 <div id="globe"><canvas id="g"></canvas><div class="cap"><b>●</b> You are here<br><i>●</i> <span id="gsat">Ground below the featured satellite</span></div></div>
 <div id="where"></div>
 <div id="msg">Loading satellite orbits from CelesTrak…</div>
-<div id="help">Click or Space: next satellite · F: full screen · Orbit data: CelesTrak (NORAD/18th Space Defense Squadron)</div>
+<div id="help">Click a dot to identify it · Click elsewhere or Space: next satellite · F: full screen · Orbit data: CelesTrak (NORAD/18th Space Defense Squadron)</div>
 <script>
 /*!
  * satellite-js v5.0.0
@@ -462,13 +462,31 @@ function tick(){
   renderIss();
 }
 function skip(){ cardT = 0; tick(); }
-document.addEventListener('click', skip);
+function featureSat(s){ featured = s; trail = []; cardT = Date.now(); renderCard(); updateGround(); }
+// hit-test: clicking near a satellite dot on the sky map features that satellite
+function hitTest(mx, my){
+  let best = null, bestD = Infinity;
+  for (const v of visible){
+    const [x, y] = xy(v.az, v.el);
+    const d = Math.hypot(mx - x, my - y);
+    const hitR = Math.max(KIND[v.s.kind].r, 8) + 4;   // generous hit target
+    if (d < hitR && d < bestD){ best = v; bestD = d; }
+  }
+  return best;
+}
+document.addEventListener('click', e => {
+  // ignore clicks inside the side panel / count table / globe
+  if (e.target.closest('#side, #globe, #where, #help')) return;
+  const hit = hitTest(e.clientX, e.clientY);
+  if (hit){ featureSat(hit.s); }
+  else { skip(); }
+});
 document.addEventListener('keydown', e => {
   if (e.code === 'Space'){ e.preventDefault(); skip(); }
   else if (e.key === 'f' || e.key === 'F'){ if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen(); }
 });
 let idleT; function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 4000); }
-addEventListener('mousemove', wake); wake();
+addEventListener('mousemove', e => { wake(); cv.style.cursor = hitTest(e.clientX, e.clientY) ? 'pointer' : ''; }); wake();
 
 askLocation();
 loadAll().then(() => { tick(); setInterval(tick, 1000); requestAnimationFrame(draw); });

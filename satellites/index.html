@@ -19,6 +19,11 @@ canvas{position:fixed;left:0;top:0}
 #count .lbl{color:var(--muted);font-size:clamp(12px,.95vw,15px);margin-top:.2em}
 #count table{width:100%;border-collapse:collapse;margin-top:.6em;font-size:clamp(11px,.85vw,14px)}
 #count td{padding:1px 0}#count td:last-child{text-align:right;font-weight:700}
+#count tr.off{opacity:.4}
+#geoToggle{display:flex;align-items:center;gap:.55em;margin-top:.7em;padding-top:.6em;border-top:1px solid var(--line);font-size:clamp(11px,.85vw,14px);color:var(--muted);cursor:pointer;user-select:none}
+#geoToggle input{width:1.15em;height:1.15em;accent-color:#ff8a5c;cursor:pointer}
+body.idle #geoToggle{cursor:none}
+body.idle #geoToggle input{cursor:none}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
 #card{flex:1;min-height:0;overflow:hidden;transition:opacity .6s}
 #card.fade{opacity:0}
@@ -44,7 +49,7 @@ canvas{position:fixed;left:0;top:0}
 <canvas id="c"></canvas>
 <div id="title"><h1>Satellites Above Us</h1><div class="sub">Every tracked satellite above our horizon right now. The center is straight overhead and the edge is the horizon.</div></div>
 <div id="side">
-  <div class="box" id="count"></div>
+  <div class="box" id="count"><div id="countBody"></div><label id="geoToggle"><input type="checkbox" id="geoBox" checked> Show geosynchronous satellites</label></div>
   <div class="box" id="card"></div>
   <div class="box" id="iss"></div>
 </div>
@@ -182,6 +187,15 @@ function sunElev(date){
   return la.elevation * 180 / Math.PI;
 }
 
+// ---------- geosynchronous on/off ----------
+// Geosynchronous satellites take about one day per orbit, so they barely move on the map.
+// This catches them in any group (for example GOES weather satellites), not just the Geostationary group.
+// The choice is remembered in this browser. Adding ?geo=off to the address also hides them.
+let showGeo = true;
+try { if (localStorage.getItem('sat-show-geo') === 'off') showGeo = false; } catch (e) {}
+if (qs.get('geo') === 'off') showGeo = false;
+const isGeo = s => { const period = 2*Math.PI / s.rec.no; return period > 1300 && period < 1580; };   // minutes
+
 // ---------- positions ----------
 let visible = [];   // {s, az, el, range, alt, speed, lit}
 function look(s, date, gmst){
@@ -194,6 +208,7 @@ function update(){
   const now = new Date(), gmst = satellite.gstime(now), sun = sunEci(now);
   const v = [];
   for (const s of sats){
+    if (!showGeo && isGeo(s)) continue;
     const r = look(s, now, gmst);
     if (!r || r.el < 0) continue;
     const p = r.pv.position, vel = r.pv.velocity;
@@ -285,9 +300,12 @@ const dirName = az => ['N','NE','E','SE','S','SW','W','NW'][Math.round(az/45) % 
 function renderCount(){
   const c = {}; for (const v of visible) c[v.s.kind] = (c[v.s.kind] || 0) + 1;
   const lit = visible.filter(v => v.lit).length;
-  document.getElementById('count').innerHTML = `<div class="big">${fmt(visible.length)}</div>
-    <div class="lbl">tracked satellites above our horizon right now, out of ${fmt(sats.length)} loaded</div>
-    <table>${GROUPS.map(G => `<tr><td><span class="sw" style="background:${G.color}"></span>${G.name}</td><td>${fmt(c[G.key]||0)}</td></tr>`).join('')}</table>
+  document.getElementById('countBody').innerHTML = `<div class="big">${fmt(visible.length)}</div>
+    <div class="lbl">tracked satellites above our horizon right now, out of ${fmt(sats.length)} loaded${showGeo ? '' : ' (geosynchronous hidden)'}</div>
+    <table>${GROUPS.map(G => {
+      const off = !showGeo && G.key === 'geo';
+      return `<tr${off ? ' class="off"' : ''}><td><span class="sw" style="background:${G.color}"></span>${G.name}</td><td>${off ? 'hidden' : fmt(c[G.key]||0)}</td></tr>`;
+    }).join('')}</table>
 `;
   litCount = lit;
 }
@@ -431,6 +449,15 @@ function tick(){
 }
 function skip(){ cardT = 0; tick(); }
 document.addEventListener('click', skip);
+const geoBox = document.getElementById('geoBox');
+geoBox.checked = showGeo;
+document.getElementById('geoToggle').addEventListener('click', e => e.stopPropagation());   // not a "next satellite" click
+geoBox.addEventListener('change', () => {
+  showGeo = geoBox.checked; geoBox.blur();   // blur so Space keeps skipping satellites
+  try { localStorage.setItem('sat-show-geo', showGeo ? 'on' : 'off'); } catch (e) {}
+  if (featured && !showGeo && isGeo(featured)) featured = null;
+  tick();
+});
 document.addEventListener('keydown', e => {
   if (e.code === 'Space'){ e.preventDefault(); skip(); }
   else if (e.key === 'f' || e.key === 'F'){ if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen(); }

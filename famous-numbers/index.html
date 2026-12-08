@@ -16,9 +16,8 @@ html,body{height:100%;background:#080c1a;font-family:Inter,Arial,sans-serif;colo
 .hint{font-size:13px;color:#6f7a92}
 #fs{background:rgba(255,255,255,0.1);color:#e9edf5;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 12px;font:600 13px Inter,Arial,sans-serif;cursor:pointer}
 
-/* ---------- LAYOUT ---------- */
-#main{position:fixed;top:52px;bottom:0;left:0;right:0;display:flex}
-#grid-wrap{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:12px}
+/* ---------- GRID ---------- */
+#grid-wrap{position:fixed;top:52px;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:center;padding:12px}
 #board{display:grid;gap:10px}
 
 /* ---------- CARDS ---------- */
@@ -38,26 +37,31 @@ html,body{height:100%;background:#080c1a;font-family:Inter,Arial,sans-serif;colo
 /* Active card highlight */
 .card.active .card-inner{transform:rotateY(180deg);box-shadow:0 0 28px rgba(255,255,255,0.15)}
 
-/* ---------- DETAIL PANEL ---------- */
-#detail{width:0;overflow:hidden;transition:width .5s cubic-bezier(.4,0,.2,1);background:rgba(10,14,30,0.97);border-left:1px solid rgba(255,255,255,0.08);flex-shrink:0}
-#detail.show{width:min(420px,45vw)}
-#detail-inner{width:min(420px,45vw);padding:28px 24px;overflow-y:auto;height:100%}
-#detail .tile{width:76px;height:76px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#0a0e1a;margin-bottom:14px}
-#detail h2{font-size:26px;font-weight:800;margin-bottom:4px}
-#detail .chip{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;color:#0a0e1a;margin-bottom:16px}
-#detail .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b96ad;margin:16px 0 4px}
-#detail .label:first-of-type{margin-top:0}
-#detail .txt{font-size:15px;color:#d3d9e4;line-height:1.55}
-#detail .digits{font-family:"Courier New",Courier,monospace;font-size:13px;color:#a0aacc;letter-spacing:.03em;word-break:break-all;line-height:1.6}
-#detail ul{margin:4px 0 0;padding-left:18px}
-#detail li{font-size:15px;color:#d3d9e4;margin:5px 0;line-height:1.5}
+/* ---------- POPUP OVERLAY ---------- */
+#overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:20px}
+#overlay.show{pointer-events:auto}
+#scrim{position:absolute;inset:0;background:rgba(4,6,14,0.75);opacity:0;transition:opacity .4s}
+#overlay.show #scrim{opacity:1}
 
-/* ---------- PORTRAIT (detail below) ---------- */
-@media (max-width:760px),(max-aspect-ratio:4/3){
-  #main{flex-direction:column}
-  #detail.show{width:100%;height:min(340px,40vh)}
-  #detail-inner{width:100%;padding:18px 16px}
-  #detail{border-left:none;border-top:1px solid rgba(255,255,255,0.08)}
+#popup{position:relative;width:min(520px,90vw);max-height:min(600px,85vh);background:rgba(14,18,36,0.98);border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:30px 28px;overflow-y:auto;transform:scale(0.4);opacity:0;transition:transform .45s cubic-bezier(.2,.9,.3,1.1), opacity .35s;box-shadow:0 24px 80px rgba(0,0,0,0.6)}
+#overlay.show #popup{transform:scale(1);opacity:1}
+
+/* popup contents */
+#popup .tile{width:72px;height:72px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#0a0e1a;margin-bottom:12px}
+#popup h2{font-size:24px;font-weight:800;margin-bottom:4px}
+#popup .chip{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;color:#0a0e1a;margin-bottom:14px}
+#popup .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b96ad;margin:14px 0 4px}
+#popup .label:first-of-type{margin-top:0}
+#popup .txt{font-size:15px;color:#d3d9e4;line-height:1.55}
+#popup .digits{font-family:"Courier New",Courier,monospace;font-size:13px;color:#a0aacc;letter-spacing:.03em;word-break:break-all;line-height:1.6}
+#popup ul{margin:4px 0 0;padding-left:18px}
+#popup li{font-size:15px;color:#d3d9e4;margin:5px 0;line-height:1.5}
+#popup .close{position:absolute;top:12px;right:14px;background:rgba(255,255,255,0.1);border:none;color:#e9edf5;width:32px;height:32px;border-radius:50%;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#popup .close:hover{background:rgba(255,255,255,0.2)}
+
+@media (max-width:500px){
+  #popup{padding:22px 18px}
+  #popup h2{font-size:20px}
 }
 </style>
 </head>
@@ -69,9 +73,11 @@ html,body{height:100%;background:#080c1a;font-family:Inter,Arial,sans-serif;colo
   <button id="fs">Full screen</button>
 </div>
 
-<div id="main">
-  <div id="grid-wrap"><div id="board"></div></div>
-  <div id="detail"><div id="detail-inner"><div id="detailContent"></div></div></div>
+<div id="grid-wrap"><div id="board"></div></div>
+
+<div id="overlay">
+  <div id="scrim"></div>
+  <div id="popup"><button class="close" aria-label="Close">&times;</button><div id="popupContent"></div></div>
 </div>
 
 <script>
@@ -181,14 +187,14 @@ const NUMBERS = [
 const CAT_COLORS = {Foundational:"#e8c44a", Important:"#5eaaf5", Analysis:"#d470d4"};
 
 let activeCard = null;
+const overlay = document.getElementById("overlay");
 
 function layout() {
   const board = document.getElementById("board");
   const wrap = document.getElementById("grid-wrap");
   const W = wrap.clientWidth - 24, H = wrap.clientHeight - 24;
-  const n = NUMBERS.length; // 20
+  const n = NUMBERS.length;
 
-  // Try grid options and pick the one that makes the biggest cards
   let best = null;
   for (const [c,r] of [[10,2],[7,3],[5,4],[4,5],[3,7]]) {
     if (c * r < n) continue;
@@ -219,7 +225,7 @@ function layout() {
           <div class="val">${num.val}</div>
         </div>
       </div>`;
-    el.addEventListener("click", () => flipTo(i, el));
+    el.addEventListener("click", () => { resetIdle(); flipTo(i, el); });
     board.appendChild(el);
   });
 }
@@ -236,9 +242,7 @@ function hexAlpha(hex, a) {
 function flipTo(i, el) {
   if (el && el.classList.contains("flipped") && el.classList.contains("active")) {
     // clicking the active card closes it
-    el.classList.remove("flipped","active");
-    activeCard = null;
-    document.getElementById("detail").classList.remove("show");
+    closePopup();
     return;
   }
   // unflip previous
@@ -247,17 +251,13 @@ function flipTo(i, el) {
     if (prev) prev.classList.remove("flipped","active");
   }
   activeCard = i;
-  if (el) {
-    el.classList.add("flipped","active");
-  } else {
-    const card = document.querySelector(`.card[data-index="${i}"]`);
-    if (card) card.classList.add("flipped","active");
-  }
-  showDetail(NUMBERS[i]);
+  const card = el || document.querySelector(`.card[data-index="${i}"]`);
+  if (card) card.classList.add("flipped","active");
+  showPopup(NUMBERS[i]);
 }
 
-function showDetail(n) {
-  const dc = document.getElementById("detailContent");
+function showPopup(n) {
+  const dc = document.getElementById("popupContent");
   const c = CAT_COLORS[n.cat];
   const digitsBlock = n.digits ? `<div class="label">First digits</div><div class="digits">${n.digits}</div>` : "";
   dc.innerHTML = `
@@ -270,9 +270,22 @@ function showDetail(n) {
     <div class="label">What it is</div><div class="txt">${n.what}</div>
     <div class="label">Where it shows up</div>
     <ul>${n.where.map(w => `<li>${w}</li>`).join("")}</ul>`;
-  document.getElementById("detail").classList.add("show");
-  document.getElementById("detail-inner").scrollTop = 0;
+  overlay.classList.add("show");
+  document.getElementById("popup").scrollTop = 0;
 }
+
+function closePopup() {
+  overlay.classList.remove("show");
+  if (activeCard !== null) {
+    const prev = document.querySelector(`.card[data-index="${activeCard}"]`);
+    if (prev) prev.classList.remove("flipped","active");
+  }
+  activeCard = null;
+}
+
+// Close when clicking the scrim or the X button
+document.getElementById("scrim").addEventListener("click", () => { resetIdle(); closePopup(); });
+document.querySelector("#popup .close").addEventListener("click", () => { resetIdle(); closePopup(); });
 
 // ---------- AUTO-PLAY (screensaver mode) ----------
 let autoTimer = null, idleTimer = null;
@@ -298,7 +311,7 @@ function stopAuto() { clearTimeout(autoTimer); autoTimer = null; }
 function resetIdle() {
   clearTimeout(idleTimer);
   stopAuto();
-  idleTimer = setTimeout(startAuto, 15000); // start auto after 15s idle
+  idleTimer = setTimeout(startAuto, 15000);
 }
 
 // ---------- CONTROLS ----------
@@ -315,11 +328,8 @@ document.addEventListener("keydown", e => {
     const prev = activeCard === null ? 0 : (activeCard - 1 + NUMBERS.length) % NUMBERS.length;
     flipTo(prev, null);
   }
+  if (e.key === "Escape") { resetIdle(); closePopup(); }
   if (e.key === "f" || e.key === "F") toggleFs();
-});
-
-document.getElementById("board").addEventListener("click", e => {
-  resetIdle();
 });
 
 function toggleFs() {

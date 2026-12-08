@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frogger</title>
+<style>
+:root {
+  --bg: #1a1a2e;
+  --text: #e0e0e0;
+  --score-bg: #0f0f23;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #e8e8e8;
+    --text: #222;
+    --score-bg: #d0d0d0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Courier New', monospace;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+</style>
+</head>
+<body>
+
+<style>
+  canvas { display: block; image-rendering: pixelated; border: 2px solid #555; }
+  #ui {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: var(--score-bg);
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    border-radius: 6px 6px 0 0;
+  }
+  #ui > span { min-width: 100px; }
+  #ui .lives { color: #4CAF50; }
+  #ui .score { text-align: right; }
+  #controls {
+    display: none;
+    gap: 4px;
+    margin-top: 10px;
+  }
+  #controls button {
+    width: 56px; height: 56px;
+    font-size: 24px;
+    background: #333;
+    color: #fff;
+    border: 2px solid #555;
+    border-radius: 8px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #controls button:active { background: #555; }
+  .ctrl-row { display: flex; justify-content: center; gap: 4px; }
+  #message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    font-weight: bold;
+    text-align: center;
+    pointer-events: none;
+    text-shadow: 2px 2px 4px #000;
+    display: none;
+  }
+  #demoBanner {
+    position: absolute;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #000c;
+    color: #ff0;
+    font-size: 14px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    padding: 6px 18px;
+    border-radius: 4px;
+    pointer-events: none;
+    display: none;
+    z-index: 10;
+  }
+  @media (pointer: coarse) {
+    #controls { display: grid; }
+  }
+</style>
+
+<div id="ui" style="width: 480px; max-width: 100vw;">
+  <span class="lives" id="livesDisplay">&#x1f438; &#x1f438; &#x1f438;</span>
+  <span>FROGGER</span>
+  <span class="score" id="scoreDisplay">0</span>
+</div>
+<canvas id="game" width="480" height="560"></canvas>
+<div id="controls">
+  <div class="ctrl-row"><button id="btnUp">&#9650;</button></div>
+  <div class="ctrl-row">
+    <button id="btnLeft">&#9664;</button>
+    <button id="btnDown">&#9660;</button>
+    <button id="btnRight">&#9654;</button>
+  </div>
+</div>
+<div id="message"></div>
+<div id="demoBanner">DEMO MODE &mdash; press any key to play</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = 480, H = 560;
+const COLS = 12, CELL = W / COLS;
+const ROWS = 14, ROW_H = H / ROWS;
+
+let score = 0, highScore = 0, lives = 3, level = 1;
+let frog = { x: 0, y: 0, riding: null, dead: false, deathTimer: 0, hopAnim: 0, dir: 'up' };
+let homeFilled = [false, false, false, false, false];
+let gameState = 'title'; // title, playing, dead, gameover, demo
+let msgTimer = 0;
+
+// --- Demo / idle timer ---
+const IDLE_TIMEOUT = 30000; // 30 seconds
+let lastInteraction = performance.now();
+let demoMode = false;
+let demoThinkTimer = 0;
+
+function resetIdleTimer() {
+  lastInteraction = performance.now();
+  if (demoMode) exitDemo();
+}
+
+function enterDemo() {
+  demoMode = true;
+  document.getElementById('demoBanner').style.display = 'block';
+  score = 0; lives = 3; level = 1;
+  homeFilled = [false, false, false, false, false];
+  buildLanes();
+  resetFrog();
+  gameState = 'playing';
+  demoThinkTimer = 0;
+  updateUI();
+}
+
+function exitDemo() {
+  demoMode = false;
+  document.getElementById('demoBanner').style.display = 'none';
+  gameState = 'title';
+  resetFrog();
+  updateUI();
+}
+
+// Listen for ANY interaction to reset idle timer
+['keydown', 'mousedown', 'touchstart', 'mousemove'].forEach(evt => {
+  document.addEventListener(evt, () => { lastInteraction = performance.now(); });
+});
+
+try { highScore = parseInt(localStorage.getItem('frogger_hi') || '0', 10); } catch(e) {}
+
+function resetFrog() {
+  frog.x = 5 * CELL + CELL / 2;
+  frog.y = 13 * ROW_H + ROW_H / 2;
+  frog.riding = null;
+  frog.dead = false;
+  frog.deathTimer = 0;
+  frog.dir = 'up';
+  frog.hopAnim = 0;
+}
+
+function startGame() {
+  if (demoMode) exitDemo();
+  score = 0;
+  lives = 3;
+  level = 1;
+  homeFilled = [false, false, false, false, false];
+  resetFrog();
+  gameState = 'playing';
+  updateUI();
+}
+
+const lanes = [];
+
+function buildLanes() {
+  lanes.length = 0;
+  const spd = 0.6 + level * 0.15;
+
+  lanes.push({ row: 8,  type: 'car',    dir: -1, speed: spd * 1.2, items: makeVehicles(4, 1.2, -1, 8) });
+  lanes.push({ row: 9,  type: 'car',    dir: 1,  speed: spd * 0.8, items: makeVehicles(3, 1.5, 1, 9) });
+  lanes.push({ row: 10, type: 'truck',  dir: -1, speed: spd * 1.0, items: makeTrucks(3, 10) });
+  lanes.push({ row: 11, type: 'car',    dir: 1,  speed: spd * 1.4, items: makeVehicles(4, 1.0, 1, 11) });
+  lanes.push({ row: 12, type: 'car',    dir: -1, speed: spd * 0.9, items: makeVehicles(3, 1.3, -1, 12) });
+
+  lanes.push({ row: 2, type: 'log',    dir: 1,  speed: spd * 0.7, items: makeLogs(3, 3, 2) });
+  lanes.push({ row: 3, type: 'turtle', dir: -1, speed: spd * 0.9, items: makeTurtles(4, 3) });
+  lanes.push({ row: 4, type: 'log',    dir: 1,  speed: spd * 0.5, items: makeLogs(2, 4, 4) });
+  lanes.push({ row: 5, type: 'turtle', dir: -1, speed: spd * 1.1, items: makeTurtles(3, 5) });
+  lanes.push({ row: 6, type: 'log',    dir: 1,  speed: spd * 0.8, items: makeLogs(3, 2.5, 6) });
+}
+
+function makeVehicles(count, len, dir, row) {
+  const items = [];
+  const spacing = W / count;
+  for (let i = 0; i < count; i++) items.push({ x: i * spacing, w: CELL * len, row });
+  return items;
+}
+
+function makeTrucks(count, row) {
+  const items = [];
+  const spacing = W / count;
+  for (let i = 0; i < count; i++) items.push({ x: i * spacing, w: CELL * 2.5, row });
+  return items;
+}
+
+function makeLogs(count, len, row) {
+  const items = [];
+  const spacing = W / count;
+  for (let i = 0; i < count; i++) items.push({ x: i * spacing + Math.random() * 20, w: CELL * len, row });
+  return items;
+}
+
+function makeTurtles(count, row) {
+  const items = [];
+  const spacing = W / count;
+  for (let i = 0; i < count; i++) items.push({ x: i * spacing, w: CELL * 2, row, diveTimer: Math.random() * 400, diving: false });
+  return items;
+}
+
+buildLanes();
+resetFrog();
+
+let lastHop = 0;
+const HOP_COOLDOWN = 120;
+
+document.addEventListener('keydown', (e) => {
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' '].includes(e.key)) {
+    e.preventDefault();
+    resetIdleTimer();
+    if (demoMode) { exitDemo(); return; }
+    if (gameState === 'title' || gameState === 'gameover') { startGame(); buildLanes(); return; }
+    if (gameState !== 'playing') return;
+    if (e.key === ' ') return; // space just resets idle, no hop
+    const now = performance.now();
+    if (now - lastHop < HOP_COOLDOWN) return;
+    lastHop = now;
+    hop(e.key);
+  }
+});
+
+function hop(key) {
+  if (frog.dead) return;
+  frog.hopAnim = 6;
+  if (key === 'ArrowUp' || key === 'w') { frog.y -= ROW_H; frog.dir = 'up'; score += 10; }
+  else if (key === 'ArrowDown' || key === 's') { frog.y += ROW_H; frog.dir = 'down'; }
+  else if (key === 'ArrowLeft' || key === 'a') { frog.x -= CELL; frog.dir = 'left'; }
+  else if (key === 'ArrowRight' || key === 'd') { frog.x += CELL; frog.dir = 'right'; }
+  frog.x = Math.max(CELL / 2, Math.min(W - CELL / 2, frog.x));
+  frog.y = Math.max(ROW_H / 2, Math.min(H - ROW_H / 2, frog.y));
+  updateUI();
+}
+
+['Up','Down','Left','Right'].forEach(dir => {
+  const btn = document.getElementById('btn' + dir);
+  if (!btn) return;
+  btn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    resetIdleTimer();
+    if (demoMode) { exitDemo(); return; }
+    if (gameState === 'title' || gameState === 'gameover') { startGame(); buildLanes(); return; }
+    if (gameState !== 'playing') return;
+    const now = performance.now();
+    if (now - lastHop < HOP_COOLDOWN) return;
+    lastHop = now;
+    hop('Arrow' + dir);
+  });
+});
+
+let touchStart = null;
+canvas.addEventListener('touchstart', (e) => {
+  resetIdleTimer();
+  if (demoMode) { exitDemo(); return; }
+  if (gameState === 'title' || gameState === 'gameover') { startGame(); buildLanes(); return; }
+  touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+});
+canvas.addEventListener('touchend', (e) => {
+  if (!touchStart || gameState !== 'playing' || demoMode) return;
+  const dx = e.changedTouches[0].clientX - touchStart.x;
+  const dy = e.changedTouches[0].clientY - touchStart.y;
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+  const now = performance.now();
+  if (now - lastHop < HOP_COOLDOWN) return;
+  lastHop = now;
+  if (Math.abs(dx) > Math.abs(dy)) hop(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
+  else hop(dy > 0 ? 'ArrowDown' : 'ArrowUp');
+  touchStart = null;
+});
+
+function updateUI() {
+  document.getElementById('livesDisplay').textContent = '\u{1F438} '.repeat(lives).trim();
+  document.getElementById('scoreDisplay').textContent = score;
+}
+
+function showMsg(text, duration) {
+  const el = document.getElementById('message');
+  el.textContent = text;
+  el.style.display = 'block';
+  msgTimer = duration;
+}
+
+function hideMsg() { document.getElementById('message').style.display = 'none'; }
+
+function killFrog() {
+  if (frog.dead) return;
+  frog.dead = true;
+  frog.deathTimer = 60;
+  lives--;
+  updateUI();
+}
+
+function getRow(y) { return Math.floor(y / ROW_H); }
+
+function getHomeSlots() {
+  const slots = [];
+  for (let i = 0; i < 5; i++) slots.push({ x: (i * 2.4 + 0.6) * CELL, y: 0.5 * ROW_H, w: CELL * 1.4 });
+  return slots;
+}
+
+// =============================================
+// AI DEMO PLAYER
+// =============================================
+function demoAI() {
+  if (!demoMode || gameState !== 'playing' || frog.dead) return;
+
+  demoThinkTimer--;
+  if (demoThinkTimer > 0) return;
+
+  // Think every 8-16 frames (gives a natural hop pace)
+  demoThinkTimer = 8 + Math.floor(Math.random() * 8);
+
+  const row = getRow(frog.y);
+  const col = frog.x;
+
+  // Target: move up. But dodge hazards and land on platforms.
+  let bestMove = null;
+
+  // If on the start row or safe zone or road rows, prefer going up
+  // On water rows, need to find a log/turtle to land on
+
+  const nextRow = row - 1;
+  const nextY = frog.y - ROW_H;
+
+  // Check what's in the next row up
+  if (nextRow >= 2 && nextRow <= 6) {
+    // Water row: find a safe platform to land on
+    bestMove = findWaterMove(nextRow, nextY);
+  } else if (nextRow >= 8 && nextRow <= 12) {
+    // Road row: check if it's safe to move up
+    if (isRoadSafe(nextRow, frog.x)) {
+      bestMove = 'ArrowUp';
+    } else {
+      // Wait, or try sideways then up
+      bestMove = findRoadDetour(row, nextRow);
+    }
+  } else if (nextRow === 0 || nextRow === 1) {
+    // Approaching home row: find an empty slot
+    bestMove = findHomeMove(nextRow);
+  } else if (nextRow === 7) {
+    // Safe zone, just go up
+    bestMove = 'ArrowUp';
+  } else {
+    bestMove = 'ArrowUp';
+  }
+
+  // On water, if currently riding, may need to adjust sideways
+  if (row >= 2 && row <= 6 && frog.riding) {
+    // Check if we're drifting off screen
+    if (frog.x < CELL * 2) bestMove = bestMove || 'ArrowRight';
+    else if (frog.x > W - CELL * 2) bestMove = bestMove || 'ArrowLeft';
+
+    // Check if we can safely jump up
+    if (nextRow >= 2 && nextRow <= 6) {
+      const platformUp = findPlatformAt(nextRow, frog.x);
+      if (platformUp) bestMove = 'ArrowUp';
+    } else if (nextRow === 1 || nextRow === 7) {
+      bestMove = 'ArrowUp';
+    } else if (nextRow === 0) {
+      bestMove = findHomeMove(nextRow);
+    }
+  }
+
+  // Safety: if on road, check if something is about to hit us
+  if (row >= 8 && row <= 12) {
+    if (!isRoadSafe(row, frog.x)) {
+      // Emergency: dodge sideways
+      if (isRoadSafe(row, frog.x + CELL) && frog.x + CELL < W) bestMove = 'ArrowRight';
+      else if (isRoadSafe(row, frog.x - CELL) && frog.x - CELL > 0) bestMove = 'ArrowLeft';
+      else if (isRoadSafe(row - 1, frog.x)) bestMove = 'ArrowUp';
+      else bestMove = 'ArrowDown';
+    }
+  }
+
+  if (bestMove) {
+    frog.hopAnim = 6;
+    hop(bestMove);
+  }
+}
+
+function findPlatformAt(row, x) {
+  for (const lane of lanes) {
+    if (lane.row !== row) continue;
+    for (const item of lane.items) {
+      if (lane.type === 'turtle' && item.diving) continue;
+      // Check if x would land on this platform (with some margin)
+      const margin = 8;
+      if (x > item.x + margin && x < item.x + item.w - margin) return item;
+    }
+  }
+  return null;
+}
+
+function findWaterMove(targetRow, targetY) {
+  // Look for a platform in the target row near our x position
+  const platform = findPlatformAt(targetRow, frog.x);
+  if (platform) return 'ArrowUp';
+
+  // Look for a platform we could reach by moving sideways first
+  for (const lane of lanes) {
+    if (lane.row !== targetRow) continue;
+    for (const item of lane.items) {
+      if (lane.type === 'turtle' && item.diving) continue;
+      const center = item.x + item.w / 2;
+      const dist = center - frog.x;
+      if (Math.abs(dist) < CELL * 2) {
+        return dist > 0 ? 'ArrowRight' : 'ArrowLeft';
+      }
+    }
+  }
+
+  // Platform is approaching, wait (move sideways randomly to look natural)
+  if (Math.random() < 0.3) {
+    return frog.x < W / 2 ? 'ArrowRight' : 'ArrowLeft';
+  }
+  return null;
+}
+
+function isRoadSafe(row, x) {
+  for (const lane of lanes) {
+    if (lane.row !== row) continue;
+    for (const item of lane.items) {
+      // Check current position and a bit ahead (predict)
+      const futureX = item.x + lane.speed * lane.dir * 10;
+      if (x > item.x - CELL * 0.3 && x < item.x + item.w + CELL * 0.3) return false;
+      // Also check near-future position
+      if (x > futureX - CELL * 0.2 && x < futureX + item.w + CELL * 0.2) return false;
+    }
+  }
+  return true;
+}
+
+function findRoadDetour(currentRow, targetRow) {
+  // Try sideways positions
+  if (isRoadSafe(targetRow, frog.x + CELL)) return 'ArrowRight';
+  if (isRoadSafe(targetRow, frog.x - CELL)) return 'ArrowLeft';
+  // Just wait
+  return null;
+}
+
+function findHomeMove(targetRow) {
+  if (targetRow > 1) return 'ArrowUp';
+
+  const slots = getHomeSlots();
+  let bestSlot = null;
+  let bestDist = Infinity;
+
+  for (let i = 0; i < 5; i++) {
+    if (homeFilled[i]) continue;
+    const dist = Math.abs(frog.x - slots[i].x);
+    if (dist < bestDist) { bestDist = dist; bestSlot = i; }
+  }
+
+  if (bestSlot === null) return 'ArrowUp'; // all filled, level will advance
+
+  const targetX = slots[bestSlot].x;
+  if (Math.abs(frog.x - targetX) < CELL * 0.5) {
+    return 'ArrowUp';
+  } else if (frog.x < targetX) {
+    return 'ArrowRight';
+  } else {
+    return 'ArrowLeft';
+  }
+}
+
+// =============================================
+
+function update() {
+  if (frog.hopAnim > 0) frog.hopAnim--;
+
+  // Check idle timer for demo mode
+  if (!demoMode && (gameState === 'title' || gameState === 'gameover')) {
+    if (performance.now() - lastInteraction > IDLE_TIMEOUT) {
+      enterDemo();
+    }
+  }
+
+  // Run AI in demo mode
+  if (demoMode && gameState === 'playing' && !frog.dead) {
+    demoAI();
+  }
+
+  if (gameState === 'dead') {
+    frog.deathTimer--;
+    if (frog.deathTimer <= 0) {
+      if (lives <= 0) {
+        if (demoMode) {
+          // Demo: just restart
+          score = 0; lives = 3; level = 1;
+          homeFilled = [false, false, false, false, false];
+          buildLanes();
+          resetFrog();
+          gameState = 'playing';
+          updateUI();
+        } else {
+          gameState = 'gameover';
+          if (score > highScore) { highScore = score; try { localStorage.setItem('frogger_hi', String(highScore)); } catch(e) {} }
+          showMsg('GAME OVER\nScore: ' + score + '\nHigh: ' + highScore + '\n\nPress any arrow to restart', 99999);
+        }
+      } else { resetFrog(); gameState = 'playing'; }
+    }
+    return;
+  }
+
+  if (gameState !== 'playing') return;
+
+  if (msgTimer > 0) { msgTimer--; if (msgTimer <= 0) hideMsg(); }
+
+  for (const lane of lanes) {
+    for (const item of lane.items) {
+      item.x += lane.speed * lane.dir;
+      if (lane.dir > 0 && item.x > W + item.w) item.x = -item.w;
+      if (lane.dir < 0 && item.x + item.w < -item.w) item.x = W + item.w;
+      if (lane.type === 'turtle' && item.diveTimer !== undefined) {
+        item.diveTimer--;
+        if (item.diveTimer <= 0) { item.diving = !item.diving; item.diveTimer = item.diving ? 80 : 300 + Math.random() * 200; }
+      }
+    }
+  }
+
+  const row = getRow(frog.y);
+  frog.riding = null;
+
+  if (row >= 8 && row <= 12) {
+    for (const lane of lanes) {
+      if (lane.row !== row) continue;
+      for (const item of lane.items) {
+        if (frog.x > item.x && frog.x < item.x + item.w) { killFrog(); gameState = 'dead'; return; }
+      }
+    }
+  }
+
+  if (row >= 2 && row <= 6) {
+    let onSomething = false;
+    for (const lane of lanes) {
+      if (lane.row !== row) continue;
+      for (const item of lane.items) {
+        if (frog.x > item.x + 4 && frog.x < item.x + item.w - 4) {
+          if (lane.type === 'turtle' && item.diving) continue;
+          onSomething = true;
+          frog.riding = { speed: lane.speed, dir: lane.dir };
+        }
+      }
+    }
+    if (!onSomething) { killFrog(); gameState = 'dead'; return; }
+  }
+
+  if (frog.riding) {
+    frog.x += frog.riding.speed * frog.riding.dir;
+    if (frog.x < 0 || frog.x > W) { killFrog(); gameState = 'dead'; return; }
+  }
+
+  if (row <= 1) {
+    const slots = getHomeSlots();
+    let landed = false;
+    for (let i = 0; i < slots.length; i++) {
+      if (Math.abs(frog.x - slots[i].x) < CELL * 0.7) {
+        if (homeFilled[i]) { killFrog(); gameState = 'dead'; return; }
+        homeFilled[i] = true;
+        score += 200;
+        landed = true;
+        if (homeFilled.every(h => h)) {
+          level++; score += 1000;
+          homeFilled = [false, false, false, false, false];
+          buildLanes();
+          showMsg('LEVEL ' + level + '!', 90);
+        }
+        resetFrog();
+        updateUI();
+        break;
+      }
+    }
+    if (!landed) { killFrog(); gameState = 'dead'; return; }
+  }
+}
+
+function drawGrass(y) {
+  ctx.fillStyle = '#2d5a1e';
+  ctx.fillRect(0, y, W, ROW_H);
+  ctx.fillStyle = '#3a6e28';
+  for (let i = 0; i < 20; i++) { ctx.fillRect((i * 27 + y * 3) % W, y + (i * 13) % ROW_H, 3, 2); }
+}
+
+function drawWater(y) {
+  ctx.fillStyle = '#1a3a5c';
+  ctx.fillRect(0, y, W, ROW_H);
+  ctx.strokeStyle = '#2a5a8c44';
+  ctx.lineWidth = 1;
+  const t = performance.now() * 0.002;
+  for (let i = 0; i < 6; i++) {
+    const rx = (i * 80 + t * 20 + y) % (W + 40) - 20;
+    ctx.beginPath();
+    ctx.moveTo(rx, y + ROW_H * 0.3);
+    ctx.quadraticCurveTo(rx + 15, y + ROW_H * 0.2, rx + 30, y + ROW_H * 0.3);
+    ctx.stroke();
+  }
+}
+
+function drawRoad(y) {
+  ctx.fillStyle = '#333';
+  ctx.fillRect(0, y, W, ROW_H);
+  ctx.fillStyle = '#fff3';
+  for (let i = 0; i < 10; i++) ctx.fillRect(i * 50 + 10, y + ROW_H / 2 - 1, 25, 2);
+}
+
+function drawLog(x, y, w) {
+  const h = ROW_H - 8, ry = y + 4;
+  ctx.fillStyle = '#8B4513';
+  ctx.beginPath(); ctx.roundRect(x, ry, w, h, 6); ctx.fill();
+  ctx.strokeStyle = '#6B3410'; ctx.lineWidth = 1;
+  for (let i = 0; i < w; i += 18) { ctx.beginPath(); ctx.moveTo(x + i + 8, ry + 4); ctx.lineTo(x + i + 8, ry + h - 4); ctx.stroke(); }
+  ctx.fillStyle = '#a0522d';
+  ctx.beginPath(); ctx.arc(x + 5, ry + h / 2, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + w - 5, ry + h / 2, 5, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawTurtle(x, y, w, diving) {
+  if (diving) {
+    ctx.fillStyle = '#5aa';
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + w / 2 + (i - 1) * 12, y + ROW_H / 2, 3, 0, Math.PI * 2); ctx.fill(); }
+    return;
+  }
+  const count = Math.floor(w / CELL);
+  for (let i = 0; i < count; i++) {
+    const tx = x + i * CELL + CELL / 2, ty = y + ROW_H / 2;
+    ctx.fillStyle = '#556B2F';
+    ctx.beginPath(); ctx.ellipse(tx, ty, CELL * 0.38, ROW_H * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3a4a1f'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(tx, ty, CELL * 0.2, ROW_H * 0.18, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#6B8E23';
+    ctx.beginPath(); ctx.arc(tx + CELL * 0.3, ty - 2, 4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawCar(x, y, w, color, dir) {
+  const h = ROW_H - 10, ry = y + 5;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.roundRect(x, ry, w, h, 4); ctx.fill();
+  ctx.fillStyle = '#8cf';
+  ctx.fillRect(dir > 0 ? x + w - 12 : x + 4, ry + 4, 8, h - 8);
+  ctx.fillStyle = '#222';
+  ctx.fillRect(x + 4, ry - 2, 8, 4); ctx.fillRect(x + w - 12, ry - 2, 8, 4);
+  ctx.fillRect(x + 4, ry + h - 2, 8, 4); ctx.fillRect(x + w - 12, ry + h - 2, 8, 4);
+}
+
+function drawTruck(x, y, w) {
+  const h = ROW_H - 8, ry = y + 4;
+  ctx.fillStyle = '#e67e22'; ctx.fillRect(x, ry, w * 0.7, h);
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(x + w * 0.7, ry, w * 0.3, h);
+  ctx.fillStyle = '#8cf'; ctx.fillRect(x + w - 10, ry + 3, 7, h - 6);
+  ctx.fillStyle = '#222';
+  ctx.fillRect(x + 6, ry + h - 2, 10, 4); ctx.fillRect(x + w - 14, ry + h - 2, 10, 4);
+}
+
+function drawFrog(x, y) {
+  const s = CELL * 0.4;
+  ctx.save();
+  ctx.translate(x, y);
+  let sy = 1, sx = 1;
+  if (frog.hopAnim > 0) { const t = frog.hopAnim / 6; sy = 1 - t * 0.3; sx = 1 + t * 0.2; }
+  ctx.scale(sx, sy);
+  ctx.fillStyle = '#4CAF50';
+  ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#66BB6A';
+  ctx.beginPath(); ctx.ellipse(0, 2, s * 0.6, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(-s * 0.5, -s * 0.5, 5, 0, Math.PI * 2); ctx.arc(s * 0.5, -s * 0.5, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath(); ctx.arc(-s * 0.5, -s * 0.5, 2.5, 0, Math.PI * 2); ctx.arc(s * 0.5, -s * 0.5, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#388E3C';
+  ctx.beginPath();
+  ctx.ellipse(-s * 0.7, s * 0.5, 6, 4, -0.3, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.7, s * 0.5, 6, 4, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawDeadFrog(x, y) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = '#f00'; ctx.lineWidth = 2;
+  [-8, 8].forEach(ox => {
+    ctx.beginPath(); ctx.moveTo(ox - 4, -12); ctx.lineTo(ox + 4, -4); ctx.moveTo(ox + 4, -12); ctx.lineTo(ox - 4, -4); ctx.stroke();
+  });
+  ctx.fillStyle = '#4CAF5066';
+  ctx.beginPath(); ctx.ellipse(0, 0, CELL * 0.5, CELL * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+const carColors = ['#e74c3c', '#3498db', '#f39c12', '#9b59b6', '#1abc9c'];
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.fillStyle = '#1a3a5c';
+  ctx.fillRect(0, 0, W, ROW_H);
+  const slots = getHomeSlots();
+  for (let i = 0; i < 5; i++) {
+    if (homeFilled[i]) {
+      ctx.fillStyle = '#4a2';
+      ctx.beginPath(); ctx.arc(slots[i].x, slots[i].y, CELL * 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(slots[i].x - 4, slots[i].y - 5, 2, 0, Math.PI * 2); ctx.arc(slots[i].x + 4, slots[i].y - 5, 2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#0a1a2c';
+      ctx.beginPath(); ctx.arc(slots[i].x, slots[i].y, CELL * 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#2a4a6c'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  drawGrass(ROW_H);
+  for (let r = 2; r <= 6; r++) drawWater(r * ROW_H);
+
+  for (const lane of lanes) {
+    if (lane.row < 2 || lane.row > 6) continue;
+    for (const item of lane.items) {
+      if (lane.type === 'log') drawLog(item.x, lane.row * ROW_H, item.w);
+      if (lane.type === 'turtle') drawTurtle(item.x, lane.row * ROW_H, item.w, item.diving);
+    }
+  }
+
+  drawGrass(7 * ROW_H);
+  ctx.fillStyle = '#fff8'; ctx.font = '10px Courier New'; ctx.textAlign = 'center';
+  ctx.fillText('SAFE ZONE', W / 2, 7 * ROW_H + ROW_H / 2 + 3);
+
+  for (let r = 8; r <= 12; r++) drawRoad(r * ROW_H);
+
+  for (const lane of lanes) {
+    if (lane.row < 8 || lane.row > 12) continue;
+    for (const item of lane.items) {
+      const color = carColors[(lane.row + lanes.indexOf(lane)) % carColors.length];
+      if (lane.type === 'truck') drawTruck(item.x, lane.row * ROW_H, item.w);
+      else drawCar(item.x, lane.row * ROW_H, item.w, color, lane.dir);
+    }
+  }
+
+  drawGrass(13 * ROW_H);
+
+  if (gameState === 'playing' || gameState === 'title') drawFrog(frog.x, frog.y);
+  else if (gameState === 'dead') drawDeadFrog(frog.x, frog.y);
+
+  if (gameState === 'title' && !demoMode) {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, H * 0.25, W, H * 0.35);
+    ctx.fillStyle = '#4CAF50'; ctx.font = 'bold 48px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText('FROGGER', W / 2, H * 0.38);
+    ctx.fillStyle = '#fff'; ctx.font = '16px Courier New';
+    ctx.fillText('Arrow keys or WASD to move', W / 2, H * 0.45);
+    ctx.fillText('Get all 5 frogs home!', W / 2, H * 0.50);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 18px Courier New';
+    ctx.fillText('Press any arrow to start', W / 2, H * 0.57);
+    if (highScore > 0) { ctx.fillStyle = '#aaa'; ctx.font = '14px Courier New'; ctx.fillText('High Score: ' + highScore, W / 2, H * 0.62); }
+  }
+}
+
+let lastTime = 0;
+function gameLoop(time) {
+  const dt = time - lastTime;
+  if (dt >= 16) { update(); draw(); lastTime = time; }
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

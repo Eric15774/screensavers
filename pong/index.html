@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pong</title>
+<style>
+:root { --bg: #111; --text: #e0e0e0; --ui-bg: #1a1a1a; --paddle: #fff; --ball: #fff; --accent: #4fc3f7; --line: #333; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #e0e0e0; --text: #222; --ui-bg: #ccc; --paddle: #222; --ball: #222; --accent: #0277bd; --line: #bbb; }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; user-select: none; }
+canvas { display: block; }
+#ui { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--ui-bg); font-size: 16px; font-weight: bold; letter-spacing: 1px; border-radius: 6px 6px 0 0; width: 600px; max-width: 100vw; }
+#ui .score { color: var(--accent); }
+#demoBanner { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); background: #000c; color: #ff0; font-size: 14px; font-weight: bold; letter-spacing: 2px; padding: 6px 18px; border-radius: 4px; pointer-events: none; display: none; z-index: 10; }
+#controls { display: none; gap: 4px; margin-top: 10px; }
+#controls button { width: 72px; height: 56px; font-size: 24px; background: #333; color: #fff; border: 2px solid #555; border-radius: 8px; cursor: pointer; touch-action: manipulation; }
+#controls button:active { background: #555; }
+.ctrl-row { display: flex; justify-content: center; gap: 8px; }
+@media (pointer: coarse) { #controls { display: grid; } }
+</style>
+</head>
+<body>
+<div id="ui" style="width:600px;max-width:100vw;">
+  <span class="score" id="p1Score">Player: 0</span>
+  <span>PONG</span>
+  <span class="score" id="p2Score">CPU: 0</span>
+</div>
+<canvas id="game" width="600" height="400"></canvas>
+<div id="controls">
+  <div class="ctrl-row">
+    <button id="btnUp">&#9650;</button>
+    <button id="btnDown">&#9660;</button>
+  </div>
+</div>
+<div id="demoBanner">DEMO MODE &mdash; press any key to play</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = 600, H = 400;
+
+const PAD_W = 10, PAD_H = 60, BALL_SIZE = 8;
+const WIN_SCORE = 11;
+
+let p1, p2, ball, p1Score, p2Score, gameState, serving;
+let demoMode = false;
+const IDLE_TIMEOUT = 30000;
+let lastInteraction = performance.now();
+let upHeld = false, downHeld = false;
+
+function resetBall(dir) {
+  const angle = (Math.random() - 0.5) * Math.PI * 0.5;
+  const speed = 4;
+  ball = {
+    x: W / 2, y: H / 2,
+    dx: speed * Math.cos(angle) * dir,
+    dy: speed * Math.sin(angle),
+    speed
+  };
+}
+
+function resetGame() {
+  p1 = { y: H / 2 - PAD_H / 2 };
+  p2 = { y: H / 2 - PAD_H / 2 };
+  p1Score = 0; p2Score = 0;
+  serving = 1;
+  resetBall(1);
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('p1Score').textContent = (demoMode ? 'L: ' : 'Player: ') + p1Score;
+  document.getElementById('p2Score').textContent = (demoMode ? 'R: ' : 'CPU: ') + p2Score;
+}
+
+// Input
+function resetIdleTimer() { lastInteraction = performance.now(); if (demoMode) exitDemo(); }
+
+document.addEventListener('keydown', (e) => {
+  if (['ArrowUp','ArrowDown','w','s',' '].includes(e.key)) {
+    e.preventDefault(); resetIdleTimer();
+    if (demoMode) return;
+    if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; return; }
+    if (gameState !== 'playing') return;
+    if (e.key === 'ArrowUp' || e.key === 'w') upHeld = true;
+    if (e.key === 'ArrowDown' || e.key === 's') downHeld = true;
+  }
+});
+document.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowUp' || e.key === 'w') upHeld = false;
+  if (e.key === 'ArrowDown' || e.key === 's') downHeld = false;
+});
+
+['mousedown','touchstart','mousemove'].forEach(evt => { document.addEventListener(evt, () => { lastInteraction = performance.now(); }); });
+
+canvas.addEventListener('mousemove', (e) => {
+  if (demoMode || gameState !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  const my = (e.clientY - rect.top) * (H / rect.height);
+  p1.y = Math.max(0, Math.min(H - PAD_H, my - PAD_H / 2));
+});
+
+canvas.addEventListener('click', () => {
+  resetIdleTimer();
+  if (demoMode) return;
+  if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; }
+});
+
+const btnU = document.getElementById('btnUp'), btnD = document.getElementById('btnDown');
+if (btnU) { btnU.addEventListener('touchstart', (e) => { e.preventDefault(); resetIdleTimer(); if (demoMode) return; if (gameState !== 'playing') { resetGame(); gameState = 'playing'; return; } upHeld = true; }); btnU.addEventListener('touchend', () => upHeld = false); }
+if (btnD) { btnD.addEventListener('touchstart', (e) => { e.preventDefault(); resetIdleTimer(); if (demoMode) return; if (gameState !== 'playing') { resetGame(); gameState = 'playing'; return; } downHeld = true; }); btnD.addEventListener('touchend', () => downHeld = false); }
+
+// Demo
+function enterDemo() {
+  demoMode = true;
+  document.getElementById('demoBanner').style.display = 'block';
+  resetGame(); gameState = 'playing';
+}
+function exitDemo() {
+  demoMode = false;
+  document.getElementById('demoBanner').style.display = 'none';
+  gameState = 'title'; upHeld = false; downHeld = false;
+}
+
+function aiPaddle(pad, reaction) {
+  const target = ball.y - PAD_H / 2;
+  const diff = target - pad.y;
+  if (Math.abs(diff) > reaction) {
+    pad.y += Math.sign(diff) * Math.min(4, Math.abs(diff) * 0.1);
+  }
+  pad.y = Math.max(0, Math.min(H - PAD_H, pad.y));
+}
+
+function update() {
+  if (!demoMode && (gameState === 'title' || gameState === 'gameover')) {
+    if (performance.now() - lastInteraction > IDLE_TIMEOUT) enterDemo();
+  }
+  if (gameState !== 'playing') return;
+
+  // Player 1 movement
+  if (demoMode) {
+    aiPaddle(p1, 4);
+  } else {
+    if (upHeld) p1.y = Math.max(0, p1.y - 5);
+    if (downHeld) p1.y = Math.min(H - PAD_H, p1.y + 5);
+  }
+
+  // CPU / P2 AI
+  aiPaddle(p2, 6);
+
+  // Move ball
+  ball.x += ball.dx;
+  ball.y += ball.dy;
+
+  // Top/bottom
+  if (ball.y - BALL_SIZE / 2 < 0) { ball.y = BALL_SIZE / 2; ball.dy = Math.abs(ball.dy); }
+  if (ball.y + BALL_SIZE / 2 > H) { ball.y = H - BALL_SIZE / 2; ball.dy = -Math.abs(ball.dy); }
+
+  // Left paddle
+  if (ball.dx < 0 && ball.x - BALL_SIZE / 2 < 20 + PAD_W && ball.x - BALL_SIZE / 2 > 20 &&
+      ball.y > p1.y && ball.y < p1.y + PAD_H) {
+    const hit = (ball.y - p1.y) / PAD_H - 0.5; // -0.5 to 0.5
+    const speed = Math.min(8, ball.speed + 0.3);
+    ball.speed = speed;
+    ball.dx = speed * Math.cos(hit * 1.2);
+    ball.dy = speed * Math.sin(hit * 1.2);
+    ball.x = 20 + PAD_W + BALL_SIZE / 2;
+  }
+
+  // Right paddle
+  if (ball.dx > 0 && ball.x + BALL_SIZE / 2 > W - 20 - PAD_W && ball.x + BALL_SIZE / 2 < W - 20 &&
+      ball.y > p2.y && ball.y < p2.y + PAD_H) {
+    const hit = (ball.y - p2.y) / PAD_H - 0.5;
+    const speed = Math.min(8, ball.speed + 0.3);
+    ball.speed = speed;
+    ball.dx = -speed * Math.cos(hit * 1.2);
+    ball.dy = speed * Math.sin(hit * 1.2);
+    ball.x = W - 20 - PAD_W - BALL_SIZE / 2;
+  }
+
+  // Scoring
+  if (ball.x < 0) {
+    p2Score++;
+    updateUI();
+    if (p2Score >= WIN_SCORE) {
+      if (demoMode) { resetGame(); gameState = 'playing'; return; }
+      gameState = 'gameover'; return;
+    }
+    resetBall(-1);
+  }
+  if (ball.x > W) {
+    p1Score++;
+    updateUI();
+    if (p1Score >= WIN_SCORE) {
+      if (demoMode) { resetGame(); gameState = 'playing'; return; }
+      gameState = 'gameover'; return;
+    }
+    resetBall(1);
+  }
+}
+
+function draw() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  const paddleColor = getComputedStyle(document.documentElement).getPropertyValue('--paddle').trim();
+  const ballColor = getComputedStyle(document.documentElement).getPropertyValue('--ball').trim();
+  const lineColor = getComputedStyle(document.documentElement).getPropertyValue('--line').trim();
+  const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // Center line
+  ctx.setLineDash([8, 8]);
+  ctx.strokeStyle = lineColor; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Scores
+  ctx.fillStyle = lineColor; ctx.font = 'bold 60px Courier New'; ctx.textAlign = 'center';
+  ctx.fillText(String(p1Score), W / 4, 70);
+  ctx.fillText(String(p2Score), W * 3 / 4, 70);
+
+  // Paddles
+  ctx.fillStyle = paddleColor;
+  ctx.fillRect(20, p1.y, PAD_W, PAD_H);
+  ctx.fillRect(W - 20 - PAD_W, p2.y, PAD_W, PAD_H);
+
+  // Ball
+  ctx.fillStyle = ballColor;
+  ctx.fillRect(ball.x - BALL_SIZE / 2, ball.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
+
+  // Title
+  if (gameState === 'title' && !demoMode) {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, H * 0.2, W, H * 0.5);
+    ctx.fillStyle = '#4fc3f7'; ctx.font = 'bold 56px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText('PONG', W / 2, H * 0.38);
+    ctx.fillStyle = textColor; ctx.font = '15px Courier New';
+    ctx.fillText('Mouse, arrows, or W/S to move your paddle', W / 2, H * 0.47);
+    ctx.fillText('First to 11 wins', W / 2, H * 0.53);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 18px Courier New';
+    ctx.fillText('Click or press any key to start', W / 2, H * 0.62);
+  }
+
+  // Game over
+  if (gameState === 'gameover') {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, H * 0.25, W, H * 0.35);
+    const winner = p1Score >= WIN_SCORE ? 'YOU WIN!' : 'CPU WINS!';
+    ctx.fillStyle = p1Score >= WIN_SCORE ? '#4caf50' : '#f44'; ctx.font = 'bold 48px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText(winner, W / 2, H * 0.42);
+    ctx.fillStyle = textColor; ctx.font = '18px Courier New';
+    ctx.fillText(p1Score + ' - ' + p2Score, W / 2, H * 0.50);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 16px Courier New';
+    ctx.fillText('Click or press any key to restart', W / 2, H * 0.56);
+  }
+}
+
+let lastTime = 0;
+function gameLoop(time) {
+  const dt = time - lastTime;
+  if (dt >= 16) { update(); draw(); lastTime = time; }
+  requestAnimationFrame(gameLoop);
+}
+
+resetGame(); gameState = 'title';
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

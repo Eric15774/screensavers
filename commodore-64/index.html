@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Commodore 64</title>
+<style>
+:root {
+  --c64-blue: #4040e0;
+  --c64-light-blue: #7070ff;
+  --c64-border: #5050c0;
+  --c64-text: #7070ff;
+  --bg: #4040e0;
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  cursor: none;
+}
+
+.crt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, #0a0a1a 0%, #050510 70%, #000 100%);
+}
+
+.monitor {
+  position: relative;
+  width: min(90vw, 720px);
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow:
+    0 0 60px rgba(64, 64, 224, 0.08),
+    0 0 120px rgba(64, 64, 224, 0.04),
+    inset 0 0 80px rgba(0,0,0,0.3);
+}
+
+/* C64 border area */
+.c64-border {
+  position: absolute;
+  inset: 0;
+  background: var(--c64-border);
+  border-radius: 18px;
+}
+
+/* Inner screen (the blue area where text appears) */
+.c64-screen {
+  position: absolute;
+  inset: 32px;
+  background: var(--c64-blue);
+  overflow: hidden;
+}
+
+/* Scanlines */
+.monitor::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* Vignette */
+.monitor::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  box-shadow: inset 0 0 80px rgba(0,0,0,0.4);
+  z-index: 11;
+  pointer-events: none;
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  4% { opacity: 0.98; }
+  8% { opacity: 1; }
+  52% { opacity: 0.99; }
+  55% { opacity: 0.97; }
+  58% { opacity: 1; }
+}
+
+.terminal {
+  position: absolute;
+  inset: 12px;
+  font-family: monospace;
+  font-size: clamp(10px, 1.9vw, 15px);
+  line-height: 1.35;
+  color: var(--c64-text);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+  animation: flicker 8s infinite;
+  z-index: 5;
+}
+
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.cursor {
+  display: inline-block;
+  width: 0.6em;
+  height: 1em;
+  background: var(--c64-light-blue);
+  animation: blink 1s step-end infinite;
+  vertical-align: text-bottom;
+}
+
+/* Power LED */
+.led {
+  position: absolute;
+  bottom: -20px;
+  right: 30%;
+  width: 8px;
+  height: 4px;
+  background: #ff3333;
+  border-radius: 1px;
+  box-shadow: 0 0 6px #ff3333;
+}
+
+.bezel-label {
+  position: absolute;
+  bottom: -38px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #666;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div class="crt">
+  <div class="monitor">
+    <div class="c64-border">
+      <div class="c64-screen">
+        <div class="terminal" id="term"></div>
+      </div>
+    </div>
+    <div class="led"></div>
+    <div class="bezel-label">COMMODORE 64</div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const term = document.getElementById('term');
+  const COLS = 40;
+  const ROWS = 25;
+  let buffer = '';
+
+  function clear() { buffer = ''; render(); }
+
+  function render() {
+    const lines = buffer.split('\n');
+    while (lines.length > ROWS) lines.shift();
+    term.textContent = '';
+    term.appendChild(document.createTextNode(lines.join('\n')));
+    const c = document.createElement('span');
+    c.className = 'cursor';
+    c.textContent = ' ';
+    term.appendChild(c);
+  }
+
+  function print(t) { buffer += t; render(); }
+  function println(t) { print(t + '\n'); }
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  async function type(text, speed) {
+    speed = speed || 60;
+    for (let i = 0; i < text.length; i++) {
+      buffer += text[i];
+      render();
+      await sleep(speed + Math.random() * speed * 0.5);
+    }
+  }
+
+  // C64 boot screen
+  async function bootScreen() {
+    clear();
+    println('');
+    println('    **** COMMODORE 64 BASIC V2 ****');
+    println('');
+    println(' 64K RAM SYSTEM  38911 BASIC BYTES FREE');
+    println('');
+    println('READY.');
+    await sleep(2000);
+  }
+
+  // Type a BASIC line and show READY.
+  async function basicLine(line) {
+    await type(line, 55);
+    println('');
+    await sleep(200);
+  }
+
+  async function ready() {
+    println('READY.');
+    await sleep(600);
+  }
+
+  // 10 PRINT maze (the famous one-liner)
+  async function tenPrint() {
+    await basicLine('10 PRINT CHR$(205.5+RND(1));:GOTO 10');
+    await basicLine('RUN');
+    await sleep(200);
+
+    // Clear and draw the maze using PETSCII-like slashes
+    clear();
+    for (let row = 0; row < ROWS; row++) {
+      let line = '';
+      for (let col = 0; col < COLS; col++) {
+        line += Math.random() < 0.5 ? '/' : '\\';
+      }
+      println(line);
+      await sleep(60);
+    }
+    await sleep(3500);
+
+    // "Break"
+    println('');
+    println('BREAK IN 10');
+    await ready();
+    await sleep(800);
+  }
+
+  // Load from "disk"
+  async function loadFromDisk() {
+    await basicLine('LOAD "*",8,1');
+    await sleep(500);
+    println('');
+    println('SEARCHING FOR *');
+    await sleep(1000);
+    println('LOADING');
+    // Simulate loading with blocks
+    for (let i = 0; i < 12; i++) {
+      await sleep(400);
+    }
+    await sleep(600);
+    println('READY.');
+    await sleep(800);
+  }
+
+  // SYS call and crack screen
+  async function crackScreen() {
+    await basicLine('SYS 49152');
+    await sleep(300);
+    clear();
+
+    // Classic crack intro style
+    const border = String.fromCharCode(0x2500).repeat(COLS);
+    println(border);
+    println('');
+    println('       CRACKED BY THE LENAPE');
+    println('        TECHNICAL HACKERS');
+    println('');
+    println('   GREETINGS TO ALL OUR FRIENDS:');
+    println('');
+    println('     WEST COAST PIRATES');
+    println('     EAGLE SOFT INC');
+    println('     THE 1200 CLUB');
+    println('     MIDWEST PIRATES GUILD');
+    println('');
+    println('   CALL OUR BBS: 412-555-0199');
+    println('');
+    println(border);
+    println('');
+    println('  SPREAD THE WORD NOT THE COST!');
+
+    await sleep(5000);
+  }
+
+  // Scrolling PETSCII art
+  async function petsciiArt() {
+    clear();
+    println('');
+    await basicLine('10 REM *** PETSCII ART ***');
+    await basicLine('RUN');
+    await sleep(300);
+    clear();
+
+    // Draw a simple spaceship / rocket
+    const art = [
+      '                /\\                      ',
+      '               /  \\                     ',
+      '              /    \\                    ',
+      '             |      |                   ',
+      '             | C=64 |                   ',
+      '             |      |                   ',
+      '             |      |                   ',
+      '            /|      |\\                  ',
+      '           / |      | \\                 ',
+      '          /  |      |  \\                ',
+      '         /   |______|   \\               ',
+      '        /   /  ||||  \\   \\              ',
+      '       /__ /   ||||   \\ __\\             ',
+      '           \\   ||||   /                 ',
+      '            \\  ||||  /                  ',
+      '             \\ |||| /                   ',
+      '              \\|||/                     ',
+      '               \\/                      ',
+      '              /||\\                     ',
+      '             / || \\                    ',
+      '            /  ||  \\                   ',
+      '               ||                      ',
+    ];
+
+    for (const line of art) {
+      println(line);
+      await sleep(120);
+    }
+
+    await sleep(4000);
+  }
+
+  // Simple bouncing ball BASIC program
+  async function bouncingBall() {
+    clear();
+    println('READY.');
+    await sleep(400);
+    await basicLine('10 X=0:D=1');
+    await basicLine('20 PRINT TAB(X)"O"');
+    await basicLine('30 X=X+D');
+    await basicLine('40 IF X>38 THEN D=-1');
+    await basicLine('50 IF X<1 THEN D=1');
+    await basicLine('60 FOR T=1 TO 50:NEXT');
+    await basicLine('70 GOTO 20');
+    await basicLine('RUN');
+    await sleep(200);
+
+    clear();
+    let x = 0;
+    let d = 1;
+    for (let frame = 0; frame < 80; frame++) {
+      clear();
+      for (let row = 0; row < 5; row++) {
+        println('');
+      }
+      println(' '.repeat(x) + 'O');
+      x += d;
+      if (x > 37) d = -1;
+      if (x < 1) d = 1;
+      await sleep(60);
+    }
+
+    await sleep(1000);
+    clear();
+    println('');
+    println('BREAK IN 20');
+    await ready();
+    await sleep(800);
+  }
+
+  // Memory and system info
+  async function sysInfo() {
+    await basicLine('PRINT FRE(0)');
+    println(' 38911');
+    await ready();
+    await sleep(600);
+
+    await basicLine('PRINT TI$');
+    const h = String(Math.floor(Math.random() * 24)).padStart(2, '0');
+    const m = String(Math.floor(Math.random() * 60)).padStart(2, '0');
+    const s = String(Math.floor(Math.random() * 60)).padStart(2, '0');
+    println(' ' + h + m + s);
+    await ready();
+    await sleep(600);
+
+    await basicLine('PRINT PEEK(53280) AND 15');
+    println(' 6');
+    await ready();
+    await sleep(1000);
+  }
+
+  // Simple starfield
+  async function starfield() {
+    await basicLine('10 POKE 53280,0:POKE 53281,0');
+    await basicLine('20 POKE 1024+INT(RND(1)*1000),46');
+    await basicLine('30 GOTO 20');
+    await basicLine('RUN');
+    await sleep(200);
+
+    // Temporarily change colors for starfield
+    const screen = document.querySelector('.c64-screen');
+    const terminal = document.querySelector('.terminal');
+    screen.style.background = '#000';
+    terminal.style.color = '#fff';
+
+    clear();
+    const grid = [];
+    for (let r = 0; r < ROWS; r++) {
+      grid.push(new Array(COLS).fill(' '));
+    }
+
+    for (let i = 0; i < 120; i++) {
+      const r = Math.floor(Math.random() * ROWS);
+      const c = Math.floor(Math.random() * COLS);
+      grid[r][c] = ['.', '*', '+', "'"][Math.floor(Math.random() * 4)];
+
+      buffer = '';
+      for (let row = 0; row < ROWS; row++) {
+        buffer += grid[row].join('') + '\n';
+      }
+      render();
+      await sleep(50);
+    }
+
+    await sleep(3000);
+
+    // Restore C64 colors
+    screen.style.background = '';
+    terminal.style.color = '';
+
+    clear();
+    println('');
+    println('BREAK IN 20');
+    await ready();
+    await sleep(500);
+  }
+
+  // Scroll text (like a demo scroller)
+  async function scrollText() {
+    clear();
+    await basicLine('SYS 828');
+    await sleep(300);
+
+    const message = '     COMMODORE 64 --- THE BEST-SELLING PERSONAL COMPUTER OF ALL TIME --- 17 MILLION UNITS SOLD --- 64 KILOBYTES OF RAM --- MOS 6510 PROCESSOR AT 1.023 MHZ --- SID 6581 SOUND CHIP --- VIC-II GRAPHICS --- 16 COLORS --- 320X200 HI-RES --- ACTIVE FROM 1982 TO 1994 --- STILL GOING STRONG IN CLASSROOMS EVERYWHERE ---          ';
+
+    for (let offset = 0; offset < message.length - COLS; offset++) {
+      clear();
+      for (let i = 0; i < 11; i++) println('');
+      println(message.substring(offset, offset + COLS));
+      await sleep(80);
+    }
+
+    await sleep(1000);
+  }
+
+  // Directory listing
+  async function directory() {
+    clear();
+    println('READY.');
+    await sleep(400);
+    await basicLine('LOAD "$",8');
+    await sleep(400);
+    println('');
+    println('SEARCHING FOR $');
+    await sleep(600);
+    println('LOADING');
+    await sleep(800);
+    await ready();
+    await sleep(400);
+    await basicLine('LIST');
+    await sleep(300);
+    println('');
+    println('0 "GAMES DISK      " GD 2A');
+
+    const files = [
+      [3,   'HELLO',         'PRG'],
+      [17,  'MAZE RUNNER',    'PRG'],
+      [22,  'STARFIELD',      'PRG'],
+      [45,  'SPACE BATTLE',   'PRG'],
+      [8,   'BOUNCING BALL',  'PRG'],
+      [31,  'SCROLL DEMO',    'PRG'],
+      [12,  'PETSCII ART',    'PRG'],
+      [156, 'SPRITE EDITOR',  'PRG'],
+      [4,   'SYS INFO',       'PRG'],
+      [89,  'MUSIC PLAYER',   'PRG'],
+    ];
+
+    for (const [blocks, name, type] of files) {
+      const b = String(blocks).padStart(3);
+      const n = ('"' + name + '"').padEnd(19);
+      println(b + ' ' + n + type);
+      await sleep(150);
+    }
+
+    println('497 BLOCKS FREE.');
+    await ready();
+    await sleep(2500);
+  }
+
+  // Main loop
+  async function main() {
+    while (true) {
+      // Boot
+      await bootScreen();
+
+      // Show directory
+      await directory();
+
+      // Load and run crack screen
+      await loadFromDisk();
+      await crackScreen();
+
+      // Back to BASIC
+      clear();
+      await bootScreen();
+
+      // 10 PRINT maze
+      await tenPrint();
+
+      // Bouncing ball
+      await bouncingBall();
+
+      // Starfield
+      await starfield();
+
+      // System info pokes
+      await sysInfo();
+
+      // PETSCII art
+      await petsciiArt();
+
+      // Scroll text demo
+      await scrollText();
+
+      // Fade out
+      const terminal = document.querySelector('.terminal');
+      terminal.style.color = 'transparent';
+      await sleep(1500);
+      terminal.style.color = '';
+
+      await sleep(1000);
+    }
+  }
+
+  main();
+})();
+</script>
+</body>
+</html>

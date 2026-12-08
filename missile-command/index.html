@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Missile Command</title>
+<style>
+:root { --bg: #000020; --text: #e0e0e0; --ui-bg: #111; --ground: #663300; --accent: #ff5722; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #c8d8f0; --text: #222; --ui-bg: #bbb; --ground: #886644; --accent: #d84315; }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; user-select: none; }
+canvas { display: block; cursor: crosshair; }
+#ui { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--ui-bg); font-size: 16px; font-weight: bold; letter-spacing: 1px; border-radius: 6px 6px 0 0; width: 600px; max-width: 100vw; }
+#ui .score { color: var(--accent); }
+#demoBanner { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); background: #000c; color: #ff0; font-size: 14px; font-weight: bold; letter-spacing: 2px; padding: 6px 18px; border-radius: 4px; pointer-events: none; display: none; z-index: 10; }
+</style>
+</head>
+<body>
+<div id="ui" style="width:600px;max-width:100vw;">
+  <span class="score" id="scoreDisplay">Score: 0</span>
+  <span>MISSILE COMMAND</span>
+  <span id="ammoDisplay">Ammo: 30</span>
+</div>
+<canvas id="game" width="600" height="440"></canvas>
+<div id="demoBanner">DEMO MODE &mdash; press any key to play</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = 600, H = 440;
+const GROUND_Y = H - 40;
+
+const CITIES = [
+  { x: 60 }, { x: 140 }, { x: 220 },
+  { x: 380 }, { x: 460 }, { x: 540 }
+];
+const BASES = [{ x: 0 }, { x: W / 2 }, { x: W }];
+
+let cities, bases, missiles, counterMissiles, explosions;
+let score, wave, gameState, ammo;
+let demoMode = false;
+const IDLE_TIMEOUT = 30000;
+let lastInteraction = performance.now();
+let highScore = 0;
+let waveTimer = 0, missileSpawnTimer = 0, missilesThisWave = 0, missilesTarget = 0;
+try { highScore = parseInt(localStorage.getItem('missile_hi') || '0', 10); } catch(e) {}
+
+function resetGame() {
+  cities = CITIES.map(c => ({ ...c, alive: true }));
+  bases = BASES.map(b => ({ ...b, ammo: 10 }));
+  missiles = []; counterMissiles = []; explosions = [];
+  score = 0; wave = 1; ammo = 30;
+  missilesThisWave = 0; missilesTarget = 8;
+  missileSpawnTimer = 0;
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('scoreDisplay').textContent = 'Score: ' + score;
+  ammo = bases.reduce((a, b) => a + b.ammo, 0);
+  document.getElementById('ammoDisplay').textContent = 'Ammo: ' + ammo;
+}
+
+function resetIdleTimer() { lastInteraction = performance.now(); if (demoMode) exitDemo(); }
+
+function fire(tx, ty) {
+  // Find closest base with ammo
+  let best = null, bestDist = Infinity;
+  for (const b of bases) {
+    if (b.ammo <= 0) continue;
+    const d = Math.abs(b.x - tx);
+    if (d < bestDist) { bestDist = d; best = b; }
+  }
+  if (!best) return;
+  best.ammo--;
+  const speed = 6;
+  const dx = tx - best.x, dy = ty - GROUND_Y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  counterMissiles.push({
+    sx: best.x, sy: GROUND_Y,
+    x: best.x, y: GROUND_Y,
+    tx, ty,
+    dx: (dx / dist) * speed, dy: (dy / dist) * speed,
+    arrived: false
+  });
+  updateUI();
+}
+
+canvas.addEventListener('click', (e) => {
+  resetIdleTimer();
+  if (demoMode) return;
+  if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; return; }
+  if (gameState !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (W / rect.width);
+  const my = (e.clientY - rect.top) * (H / rect.height);
+  if (my < GROUND_Y) fire(mx, my);
+});
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault(); resetIdleTimer();
+  if (demoMode) return;
+  if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; return; }
+  if (gameState !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.touches[0].clientX - rect.left) * (W / rect.width);
+  const my = (e.touches[0].clientY - rect.top) * (H / rect.height);
+  if (my < GROUND_Y) fire(mx, my);
+}, { passive: false });
+
+document.addEventListener('keydown', (e) => {
+  resetIdleTimer();
+  if (demoMode) return;
+  if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; }
+});
+['mousemove'].forEach(evt => { document.addEventListener(evt, () => { lastInteraction = performance.now(); }); });
+
+function enterDemo() {
+  demoMode = true;
+  document.getElementById('demoBanner').style.display = 'block';
+  resetGame(); gameState = 'playing';
+}
+function exitDemo() {
+  demoMode = false;
+  document.getElementById('demoBanner').style.display = 'none';
+  gameState = 'title';
+}
+
+function spawnMissile() {
+  const sx = Math.random() * W;
+  // Target a city or base
+  const targets = [...cities.filter(c => c.alive).map(c => c.x), ...BASES.map(b => b.x)];
+  if (targets.length === 0) return;
+  const tx = targets[Math.floor(Math.random() * targets.length)];
+  const speed = 0.5 + wave * 0.15;
+  const dx = tx - sx, dy = GROUND_Y - 0;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  missiles.push({
+    sx, sy: 0, x: sx, y: 0,
+    tx, ty: GROUND_Y,
+    dx: (dx / dist) * speed, dy: (dy / dist) * speed,
+    alive: true
+  });
+}
+
+function demoAI() {
+  if (!demoMode || gameState !== 'playing') return;
+  // Fire at incoming missiles
+  for (const m of missiles) {
+    if (!m.alive) continue;
+    // Check if already targeted
+    const alreadyTargeted = counterMissiles.some(cm =>
+      !cm.arrived && Math.abs(cm.tx - m.x) < 40 && Math.abs(cm.ty - m.y) < 40
+    );
+    if (alreadyTargeted) continue;
+    if (m.y > 50 && Math.random() < 0.05) {
+      // Fire ahead of missile
+      const leadTime = 20;
+      fire(m.x + m.dx * leadTime, Math.min(GROUND_Y - 20, m.y + m.dy * leadTime));
+    }
+  }
+}
+
+function update(dt) {
+  if (!demoMode && (gameState === 'title' || gameState === 'gameover')) {
+    if (performance.now() - lastInteraction > IDLE_TIMEOUT) enterDemo();
+  }
+  if (gameState !== 'playing') return;
+  if (demoMode) demoAI();
+
+  // Spawn missiles
+  missileSpawnTimer += dt;
+  if (missilesThisWave < missilesTarget && missileSpawnTimer > 800) {
+    missileSpawnTimer = 0;
+    spawnMissile();
+    missilesThisWave++;
+  }
+
+  // Move incoming missiles
+  for (const m of missiles) {
+    if (!m.alive) continue;
+    m.x += m.dx; m.y += m.dy;
+    if (m.y >= GROUND_Y) {
+      m.alive = false;
+      explosions.push({ x: m.x, y: GROUND_Y, r: 0, maxR: 30, growing: true, timer: 0 });
+      // Check if city destroyed
+      for (const c of cities) {
+        if (c.alive && Math.abs(c.x - m.x) < 24) { c.alive = false; }
+      }
+    }
+  }
+
+  // Move counter missiles
+  for (const cm of counterMissiles) {
+    if (cm.arrived) continue;
+    cm.x += cm.dx; cm.y += cm.dy;
+    const dx = cm.tx - cm.x, dy = cm.ty - cm.y;
+    if (dx * cm.dx + dy * cm.dy <= 0) {
+      cm.arrived = true;
+      explosions.push({ x: cm.tx, y: cm.ty, r: 0, maxR: 40, growing: true, timer: 0 });
+    }
+  }
+
+  // Explosions
+  for (const ex of explosions) {
+    ex.timer += dt;
+    if (ex.growing) {
+      ex.r += 1.5;
+      if (ex.r >= ex.maxR) ex.growing = false;
+    } else {
+      ex.r -= 0.5;
+    }
+    // Check if explosion hits missiles
+    for (const m of missiles) {
+      if (!m.alive) continue;
+      const dx = m.x - ex.x, dy = m.y - ex.y;
+      if (Math.sqrt(dx * dx + dy * dy) < ex.r) {
+        m.alive = false;
+        score += 25;
+        updateUI();
+      }
+    }
+  }
+  explosions = explosions.filter(e => e.r > 0);
+
+  // Check wave end
+  const activeMissiles = missiles.filter(m => m.alive).length;
+  if (missilesThisWave >= missilesTarget && activeMissiles === 0 && explosions.length === 0) {
+    // Bonus for surviving cities
+    const survived = cities.filter(c => c.alive).length;
+    score += survived * 100 + ammo * 5;
+    wave++;
+    missilesThisWave = 0;
+    missilesTarget = 8 + wave * 2;
+    missiles = []; counterMissiles = [];
+    bases.forEach(b => b.ammo = 10);
+    updateUI();
+  }
+
+  // Check game over
+  if (cities.every(c => !c.alive)) {
+    if (demoMode) { resetGame(); gameState = 'playing'; return; }
+    gameState = 'gameover';
+    if (score > highScore) { highScore = score; try { localStorage.setItem('missile_hi', String(highScore)); } catch(e) {} }
+  }
+}
+
+function draw() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // Ground
+  ctx.fillStyle = '#553311';
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // Cities
+  for (const c of cities) {
+    if (!c.alive) continue;
+    ctx.fillStyle = '#4fc3f7';
+    // Simple building shapes
+    ctx.fillRect(c.x - 12, GROUND_Y - 18, 8, 18);
+    ctx.fillRect(c.x - 2, GROUND_Y - 24, 8, 24);
+    ctx.fillRect(c.x + 8, GROUND_Y - 14, 6, 14);
+    // Windows
+    ctx.fillStyle = '#ff08';
+    for (let wy = GROUND_Y - 16; wy < GROUND_Y - 2; wy += 5) {
+      ctx.fillRect(c.x - 10, wy, 2, 2);
+      ctx.fillRect(c.x + 1, wy, 2, 2);
+    }
+  }
+
+  // Bases
+  for (const b of bases) {
+    ctx.fillStyle = '#888';
+    ctx.beginPath();
+    ctx.moveTo(b.x - 16, GROUND_Y);
+    ctx.lineTo(b.x - 6, GROUND_Y - 12);
+    ctx.lineTo(b.x + 6, GROUND_Y - 12);
+    ctx.lineTo(b.x + 16, GROUND_Y);
+    ctx.fill();
+    // Ammo count
+    ctx.fillStyle = '#ff0'; ctx.font = '10px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText(b.ammo, b.x, GROUND_Y + 14);
+  }
+
+  // Incoming missile trails
+  ctx.lineWidth = 1.5;
+  for (const m of missiles) {
+    if (!m.alive) continue;
+    ctx.strokeStyle = '#f44';
+    ctx.beginPath(); ctx.moveTo(m.sx, m.sy); ctx.lineTo(m.x, m.y); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(m.x, m.y, 2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Counter missile trails
+  for (const cm of counterMissiles) {
+    ctx.strokeStyle = '#4fc3f7';
+    ctx.beginPath(); ctx.moveTo(cm.sx, cm.sy); ctx.lineTo(cm.x, cm.y); ctx.stroke();
+    if (!cm.arrived) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(cm.x, cm.y, 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Explosions
+  for (const ex of explosions) {
+    const gradient = ctx.createRadialGradient(ex.x, ex.y, 0, ex.x, ex.y, ex.r);
+    gradient.addColorStop(0, '#fff');
+    gradient.addColorStop(0.3, '#ff0');
+    gradient.addColorStop(0.7, '#f50');
+    gradient.addColorStop(1, '#f000');
+    ctx.fillStyle = gradient;
+    ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Wave indicator
+  ctx.fillStyle = textColor; ctx.font = '12px Courier New'; ctx.textAlign = 'center';
+  ctx.fillText('Wave ' + wave, W / 2, 20);
+
+  // Title
+  if (gameState === 'title' && !demoMode) {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, H * 0.15, W, H * 0.55);
+    ctx.fillStyle = '#ff5722'; ctx.font = 'bold 36px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText('MISSILE COMMAND', W / 2, H * 0.32);
+    ctx.fillStyle = textColor; ctx.font = '14px Courier New';
+    ctx.fillText('Click or tap to fire counter-missiles', W / 2, H * 0.40);
+    ctx.fillText('Protect your cities from incoming warheads', W / 2, H * 0.45);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 18px Courier New';
+    ctx.fillText('Click to Start', W / 2, H * 0.55);
+    if (highScore > 0) { ctx.fillStyle = '#aaa'; ctx.font = '14px Courier New'; ctx.fillText('High Score: ' + highScore, W / 2, H * 0.62); }
+  }
+
+  // Game over
+  if (gameState === 'gameover') {
+    ctx.fillStyle = '#000c'; ctx.fillRect(0, H * 0.25, W, H * 0.35);
+    ctx.fillStyle = '#f44'; ctx.font = 'bold 42px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText('THE END', W / 2, H * 0.38);
+    ctx.fillStyle = textColor; ctx.font = '18px Courier New';
+    ctx.fillText('Score: ' + score + '   High: ' + highScore, W / 2, H * 0.47);
+    ctx.fillText('Waves survived: ' + (wave - 1), W / 2, H * 0.52);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 16px Courier New';
+    ctx.fillText('Click to restart', W / 2, H * 0.58);
+  }
+}
+
+let lastTime = 0;
+function gameLoop(time) {
+  const dt = Math.min(32, time - lastTime);
+  lastTime = time;
+  update(dt);
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+resetGame(); gameState = 'title';
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

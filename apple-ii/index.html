@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Apple II</title>
+
+<style>
+/* Single theme: green phosphor on black, like the real thing */
+:root {
+  --phosphor: #33ff33;
+  --phosphor-dim: #1a991a;
+  --phosphor-glow: #33ff3344;
+  --bg: #0a0a0a;
+  --scanline: rgba(0,0,0,0.15);
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  cursor: none;
+}
+
+.crt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, #111 0%, #050505 70%, #000 100%);
+}
+
+.screen {
+  position: relative;
+  width: min(90vw, 720px);
+  aspect-ratio: 4 / 3;
+  background: var(--bg);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow:
+    0 0 60px rgba(51, 255, 51, 0.08),
+    0 0 120px rgba(51, 255, 51, 0.04),
+    inset 0 0 80px rgba(0,0,0,0.5);
+}
+
+/* Scanlines */
+.screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    var(--scanline) 2px,
+    var(--scanline) 4px
+  );
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* Screen curvature + vignette */
+.screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  box-shadow: inset 0 0 100px rgba(0,0,0,0.6);
+  z-index: 11;
+  pointer-events: none;
+}
+
+/* Phosphor flicker */
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  3% { opacity: 0.97; }
+  6% { opacity: 1; }
+  50% { opacity: 0.99; }
+  53% { opacity: 0.97; }
+  56% { opacity: 1; }
+}
+
+.terminal {
+  position: absolute;
+  inset: 24px;
+  font-family: monospace;
+  font-size: clamp(10px, 2vw, 16px);
+  line-height: 1.4;
+  color: var(--phosphor);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+  text-shadow: 0 0 8px var(--phosphor-glow);
+  animation: flicker 8s infinite;
+  z-index: 5;
+}
+
+/* Blinking cursor */
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.cursor {
+  display: inline;
+  animation: blink 0.8s step-end infinite;
+}
+
+/* Phosphor glow on text */
+.terminal {
+  filter: blur(0.3px);
+}
+
+/* Slight barrel distortion feel via subtle transform */
+.screen-inner {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+/* Power LED */
+.led {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  background: #33ff33;
+  border-radius: 50%;
+  box-shadow: 0 0 6px #33ff33;
+}
+
+/* Bezel label */
+.bezel-label {
+  position: absolute;
+  bottom: -38px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #666;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div class="crt">
+  <div class="screen">
+    <div class="screen-inner">
+      <div class="terminal" id="term"></div>
+    </div>
+    <div class="led"></div>
+    <div class="bezel-label">Apple ][</div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const term = document.getElementById('term');
+  const COLS = 40;
+  const ROWS = 24;
+  let buffer = '';
+  let running = true;
+  let cursorVisible = true;
+
+  function clear() {
+    buffer = '';
+    render();
+  }
+
+  function render() {
+    const lines = buffer.split('\n');
+    // Keep only the last ROWS lines
+    while (lines.length > ROWS) lines.shift();
+    const text = lines.join('\n');
+    term.textContent = '';
+    const textNode = document.createTextNode(text);
+    term.appendChild(textNode);
+    if (cursorVisible) {
+      const cursor = document.createElement('span');
+      cursor.className = 'cursor';
+      cursor.textContent = '█';
+      term.appendChild(cursor);
+    }
+  }
+
+  function print(text) {
+    buffer += text;
+    render();
+  }
+
+  function println(text) {
+    print(text + '\n');
+  }
+
+  function sleep(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+
+  // Type text character by character
+  async function type(text, speed) {
+    speed = speed || 50;
+    for (let i = 0; i < text.length; i++) {
+      buffer += text[i];
+      render();
+      await sleep(speed + Math.random() * speed * 0.6);
+    }
+  }
+
+  // Apple II boot sequence
+  async function bootSequence() {
+    clear();
+    await sleep(800);
+    println('APPLE ][');
+    await sleep(400);
+    println('');
+    await sleep(200);
+    println('*');
+    await sleep(1200);
+    clear();
+    println('APPLE ][');
+    println('');
+    println('APPLE SOFT BASIC');
+    println('');
+    println('COPYRIGHT 1977-1983');
+    println('APPLE COMPUTER, INC.');
+    println('');
+    println('');
+    println(']');
+    await sleep(600);
+  }
+
+  // Simulate typing at the BASIC prompt
+  async function basicPrompt(command) {
+    await type(command, 60);
+    await sleep(300);
+    println('');
+  }
+
+  // Classic BASIC star field program
+  async function starField() {
+    await basicPrompt('10 HGR');
+    await basicPrompt('20 FOR I = 1 TO 50');
+    await basicPrompt('30 HPLOT RND(1)*279,RND(1)*191');
+    await basicPrompt('40 NEXT I');
+    await basicPrompt('RUN');
+    await sleep(400);
+
+    // "Draw" a simple star field in text
+    clear();
+    for (let row = 0; row < ROWS; row++) {
+      let line = '';
+      for (let col = 0; col < COLS; col++) {
+        if (Math.random() < 0.04) {
+          line += ['*', '.', '+', "'"][Math.floor(Math.random() * 4)];
+        } else {
+          line += ' ';
+        }
+      }
+      println(line);
+    }
+    await sleep(4000);
+  }
+
+  // Simple maze generator (classic Apple II program)
+  async function mazeGenerator() {
+    clear();
+    println(']');
+    await basicPrompt('10 PRINT CHR$(47+INT(RND(1)*2)*45);');
+    await basicPrompt('20 GOTO 10');
+    await basicPrompt('RUN');
+    await sleep(300);
+
+    clear();
+    // The famous one-liner maze
+    for (let row = 0; row < ROWS; row++) {
+      let line = '';
+      for (let col = 0; col < COLS; col++) {
+        line += Math.random() < 0.5 ? '/' : '\\';
+      }
+      println(line);
+      await sleep(80);
+    }
+    await sleep(3500);
+  }
+
+  // Sine wave drawing
+  async function sineWave() {
+    clear();
+    println(']');
+    await basicPrompt('10 FOR X = 0 TO 39');
+    await basicPrompt('20 Y = INT(SIN(X/3)*10)+12');
+    await basicPrompt('30 HTAB X+1: VTAB Y: PRINT "*"');
+    await basicPrompt('40 NEXT X');
+    await basicPrompt('RUN');
+    await sleep(300);
+
+    // Draw sine waves
+    clear();
+    const lines = [];
+    for (let r = 0; r < ROWS; r++) {
+      lines.push(new Array(COLS).fill(' '));
+    }
+
+    for (let x = 0; x < COLS; x++) {
+      const y = Math.round(Math.sin(x * 0.3) * 8 + 12);
+      if (y >= 0 && y < ROWS) {
+        lines[y][x] = '*';
+      }
+      // Second wave
+      const y2 = Math.round(Math.sin(x * 0.3 + 2) * 6 + 12);
+      if (y2 >= 0 && y2 < ROWS) {
+        lines[y2][x] = '+';
+      }
+    }
+
+    for (let r = 0; r < ROWS; r++) {
+      println(lines[r].join(''));
+      await sleep(50);
+    }
+    await sleep(3000);
+  }
+
+  // Memory counter / snooping effect
+  async function memoryScan() {
+    clear();
+    println(']');
+    await basicPrompt('CALL -151');
+    await sleep(400);
+    println('*');
+    await sleep(200);
+
+    // Show hex dump like the Monitor
+    const startAddr = 0xC000;
+    for (let row = 0; row < 20; row++) {
+      const addr = startAddr + row * 8;
+      let line = addr.toString(16).toUpperCase().padStart(4, '0') + '-';
+      for (let col = 0; col < 8; col++) {
+        const byte = Math.floor(Math.random() * 256);
+        line += ' ' + byte.toString(16).toUpperCase().padStart(2, '0');
+      }
+      println(line);
+      await sleep(100);
+    }
+
+    await sleep(2500);
+  }
+
+  // The Elk Cloner poem!
+  async function elkCloner() {
+    clear();
+    await sleep(500);
+
+    // Build it up letter by letter for drama
+    const poem = [
+      '',
+      '',
+      '',
+      '  ELK CLONER:',
+      '  THE PROGRAM WITH A PERSONALITY',
+      '',
+      '',
+      '  IT WILL GET ON ALL YOUR DISKS',
+      '  IT WILL INFILTRATE YOUR CHIPS',
+      '       YES, IT\'S CLONER!',
+      '',
+      '  IT WILL STICK TO YOU LIKE GLUE',
+      '  IT WILL MODIFY RAM TOO',
+      '       SEND IN THE CLONER!',
+      '',
+      '',
+      '',
+    ];
+
+    // First, flash the screen a couple times
+    term.style.color = '#000';
+    await sleep(150);
+    term.style.color = '';
+    await sleep(100);
+    term.style.color = '#000';
+    await sleep(100);
+    term.style.color = '';
+    await sleep(600);
+
+    for (const line of poem) {
+      println(line);
+      if (line.trim().length > 0) {
+        await sleep(600);
+      } else {
+        await sleep(200);
+      }
+    }
+
+    await sleep(6000);
+
+    // "Reboot" after the virus
+    term.style.color = '#000';
+    await sleep(1500);
+    term.style.color = '';
+  }
+
+  // CATALOG listing
+  async function catalogListing() {
+    clear();
+    println(']');
+    await basicPrompt('CATALOG');
+    await sleep(300);
+    println('DISK VOLUME 254');
+    println('');
+    const files = [
+      ' A 005 HELLO',
+      ' B 034 LOGO',
+      ' A 012 MAZE GENERATOR',
+      ' A 008 STAR FIELD',
+      ' A 015 SINE WAVE',
+      ' B 003 ELK CLONER',
+      ' A 009 MEMORY DUMP',
+      ' A 022 ADVENTURE',
+    ];
+    for (const f of files) {
+      println(f);
+      await sleep(150);
+    }
+    println('');
+    println(']');
+    await sleep(2000);
+  }
+
+  // Run a RUN HELLO intro
+  async function runHello() {
+    await basicPrompt('RUN HELLO');
+    await sleep(300);
+    clear();
+    println('');
+    println('');
+    println('   ********************************');
+    println('   *                              *');
+    println('   *    WELCOME TO APPLE ][       *');
+    println('   *                              *');
+    println('   *    LENAPE TECHNICAL SCHOOL   *');
+    println('   *    COMPUTER LAB              *');
+    println('   *                              *');
+    println('   *    BOOT COUNT: 50            *');
+    println('   *                              *');
+    println('   ********************************');
+    await sleep(4000);
+  }
+
+  // Main loop
+  async function main() {
+    while (running) {
+      // Boot
+      await bootSequence();
+      await sleep(1000);
+
+      // Catalog
+      await catalogListing();
+
+      // Hello program
+      await runHello();
+
+      // Clear and go to prompt
+      clear();
+      println(']');
+      await sleep(500);
+
+      // Run the star field
+      await type('RUN STAR FIELD', 70);
+      println('');
+      await sleep(300);
+      await starField();
+
+      // Back to prompt
+      clear();
+      println(']');
+      await sleep(500);
+
+      // Run the maze
+      await type('RUN MAZE GENERATOR', 70);
+      println('');
+      await sleep(300);
+      await mazeGenerator();
+
+      // Back to prompt, run sine wave
+      clear();
+      println(']');
+      await sleep(500);
+      await type('RUN SINE WAVE', 70);
+      println('');
+      await sleep(300);
+      await sineWave();
+
+      // Monitor / memory dump
+      clear();
+      println(']');
+      await sleep(500);
+      await memoryScan();
+
+      // Boot count hits 50... Elk Cloner time!
+      await elkCloner();
+
+      // Pause before looping
+      await sleep(2000);
+    }
+  }
+
+  main();
+})();
+</script>
+</body>
+</html>

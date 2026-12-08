@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WarGames</title>
+<style>
+:root {
+  --amber: #ffb000;
+  --amber-dim: #996a00;
+  --amber-glow: #ffb00044;
+  --bg: #0a0800;
+  --scanline: rgba(0,0,0,0.12);
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  cursor: none;
+}
+
+.crt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, #0d0a00 0%, #050400 70%, #000 100%);
+}
+
+.screen {
+  position: relative;
+  width: min(90vw, 720px);
+  aspect-ratio: 4 / 3;
+  background: var(--bg);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow:
+    0 0 60px rgba(255, 176, 0, 0.06),
+    0 0 120px rgba(255, 176, 0, 0.03),
+    inset 0 0 80px rgba(0,0,0,0.5);
+}
+
+.screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    var(--scanline) 2px,
+    var(--scanline) 4px
+  );
+  z-index: 10;
+  pointer-events: none;
+}
+
+.screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  box-shadow: inset 0 0 100px rgba(0,0,0,0.6);
+  z-index: 11;
+  pointer-events: none;
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  3% { opacity: 0.97; }
+  6% { opacity: 1; }
+  50% { opacity: 0.99; }
+  53% { opacity: 0.97; }
+  56% { opacity: 1; }
+}
+
+.terminal {
+  position: absolute;
+  inset: 24px;
+  font-family: monospace;
+  font-size: clamp(10px, 2vw, 16px);
+  line-height: 1.4;
+  color: var(--amber);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+  text-shadow: 0 0 8px var(--amber-glow);
+  animation: flicker 8s infinite;
+  z-index: 5;
+  filter: blur(0.3px);
+}
+
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.cursor {
+  display: inline;
+  animation: blink 0.8s step-end infinite;
+}
+
+.led {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  background: #ffb000;
+  border-radius: 50%;
+  box-shadow: 0 0 6px #ffb000;
+}
+
+.bezel-label {
+  position: absolute;
+  bottom: -38px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #666;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div class="crt">
+  <div class="screen">
+    <div class="terminal" id="term"></div>
+    <div class="led"></div>
+    <div class="bezel-label">IBM Personal Computer</div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const term = document.getElementById('term');
+  const COLS = 40;
+  const ROWS = 24;
+  let buffer = '';
+
+  function clear() { buffer = ''; render(); }
+
+  function render() {
+    const lines = buffer.split('\n');
+    while (lines.length > ROWS) lines.shift();
+    term.textContent = '';
+    term.appendChild(document.createTextNode(lines.join('\n')));
+    const c = document.createElement('span');
+    c.className = 'cursor';
+    c.textContent = '█';
+    term.appendChild(c);
+  }
+
+  function print(t) { buffer += t; render(); }
+  function println(t) { print(t + '\n'); }
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  async function type(text, speed) {
+    speed = speed || 50;
+    for (let i = 0; i < text.length; i++) {
+      buffer += text[i];
+      render();
+      await sleep(speed + Math.random() * speed * 0.5);
+    }
+  }
+
+  // Slow "computer thinking" print
+  async function woprPrint(text, speed) {
+    speed = speed || 30;
+    for (let i = 0; i < text.length; i++) {
+      buffer += text[i];
+      render();
+      await sleep(speed + Math.random() * speed * 0.8);
+    }
+  }
+
+  // DOS boot sequence
+  async function dosBoot() {
+    clear();
+    await sleep(600);
+    println('IBM Personal Computer');
+    println('Version 2.10');
+    println('(C)Copyright IBM Corp 1981, 1982, 1983');
+    await sleep(400);
+    println('');
+
+    // Memory count
+    for (let k = 0; k <= 640; k += 64) {
+      buffer = buffer.replace(/\d+K OK\n?$/, '');
+      println(k + 'K OK');
+      await sleep(60);
+    }
+    await sleep(800);
+    clear();
+    println('Current date is Tue  6-03-1983');
+    println('Enter new date (mm-dd-yy):');
+    await sleep(1200);
+    println('');
+    println('Current time is  4:23:17.42p');
+    println('Enter new time:');
+    await sleep(800);
+    println('');
+    println('The IBM Personal Computer DOS');
+    println('Version 2.10 (C)Copyright IBM Corp');
+    println('                        1981, 1982, 1983');
+    println('');
+    print('A>');
+    await sleep(1500);
+  }
+
+  // Modem dialup
+  async function modemConnect() {
+    await type('MODEM.COM', 70);
+    println('');
+    await sleep(400);
+    println('Hayes Smartmodem 1200');
+    println('Ready');
+    println('');
+    print('>');
+    await sleep(600);
+    await type('ATDT 311-399-2364', 80);
+    println('');
+    await sleep(400);
+
+    // Modem sounds represented as text
+    println('DIALING...');
+    await sleep(1500);
+    println('');
+
+    // Connection noise
+    const noises = [
+      'eeeeeEEEEEAAAAAAAA',
+      'kkkksssshhhhhhhh',
+      'bddddddddtttttt',
+      'ssssssssssssssss'
+    ];
+    for (const n of noises) {
+      await woprPrint(n, 15);
+      println('');
+      await sleep(200);
+    }
+    await sleep(400);
+    println('');
+    println('CONNECT 1200');
+    await sleep(1000);
+    clear();
+  }
+
+  // WOPR login
+  async function woprLogin() {
+    println('');
+    await woprPrint('LOGON: ', 60);
+    await sleep(800);
+    await type('Joshua', 120);
+    println('');
+    await sleep(600);
+    println('');
+    await woprPrint('GREETINGS, PROFESSOR FALKEN.', 50);
+    println('');
+    await sleep(1500);
+    println('');
+    await woprPrint('SHALL WE PLAY A GAME?', 60);
+    println('');
+    await sleep(2000);
+  }
+
+  // Games list
+  async function gamesList() {
+    println('');
+    await type('LIST GAMES', 80);
+    println('');
+    await sleep(600);
+    println('');
+
+    const games = [
+      'FALKEN\'S MAZE',
+      'BLACK JACK',
+      'GIN RUMMY',
+      'HEARTS',
+      'BRIDGE',
+      'CHECKERS',
+      'CHESS',
+      'FIGHTER COMBAT',
+      'GUERRILLA ENGAGEMENT',
+      'DESERT WARFARE',
+      'AIR-TO-GROUND ACTIONS',
+      'THEATERWIDE TACTICAL WARFARE',
+      'THEATERWIDE BIOTOXIC AND',
+      '    CHEMICAL WARFARE',
+      '',
+      'GLOBAL THERMONUCLEAR WAR',
+    ];
+
+    for (const g of games) {
+      await woprPrint('    ' + g, 25);
+      println('');
+      await sleep(150);
+    }
+
+    await sleep(2500);
+  }
+
+  // Start the "game"
+  async function startGame() {
+    println('');
+    await type('GLOBAL THERMONUCLEAR WAR', 80);
+    println('');
+    await sleep(800);
+    println('');
+    await woprPrint('WOULDN\'T YOU PREFER A NICE GAME', 40);
+    println('');
+    await woprPrint('OF CHESS?', 40);
+    println('');
+    await sleep(1500);
+    println('');
+    await type('LATER. RIGHT NOW LET\'S PLAY', 80);
+    println('');
+    await type('GLOBAL THERMONUCLEAR WAR.', 80);
+    println('');
+    await sleep(1000);
+    println('');
+    await woprPrint('FINE.', 60);
+    println('');
+    await sleep(800);
+  }
+
+  // War simulation
+  async function warSimulation() {
+    clear();
+    await sleep(400);
+
+    println('  UNITED STATES       SOVIET UNION');
+    println('');
+    await sleep(400);
+
+    // Show "targets" appearing
+    const usTargets = [
+      'SEATTLE', 'LOS ANGELES', 'SAN FRANCISCO',
+      'NEW YORK', 'WASHINGTON DC', 'CHICAGO',
+      'HOUSTON', 'MIAMI', 'DENVER', 'DETROIT',
+      'OMAHA', 'COLORADO SPRINGS'
+    ];
+    const sovietTargets = [
+      'MOSCOW', 'LENINGRAD', 'VLADIVOSTOK',
+      'SVERDLOVSK', 'NOVOSIBIRSK', 'KIEV',
+      'MINSK', 'GORKY', 'MURMANSK', 'TBILISI',
+      'ODESSA', 'STALINGRAD'
+    ];
+
+    println('  TARGETS:              TARGETS:');
+    println('');
+
+    for (let i = 0; i < usTargets.length; i++) {
+      const us = usTargets[i].padEnd(20);
+      const su = sovietTargets[i] || '';
+      println('  ' + us + '  ' + su);
+      await sleep(300);
+    }
+
+    await sleep(1500);
+    println('');
+    await woprPrint('  LAUNCHING...', 80);
+    await sleep(600);
+    println('');
+    println('');
+
+    // Countdown / trajectory
+    for (let t = 1; t <= 8; t++) {
+      const pct = Math.min(t * 12, 99);
+      print('  TRAJECTORY COMPUTED: ' + pct + '%\r');
+      render();
+      await sleep(400);
+    }
+    println('  TRAJECTORY COMPUTED: 100%');
+
+    await sleep(800);
+    println('');
+    await woprPrint('  ESTIMATED TIME TO IMPACT:', 30);
+    println('');
+
+    for (let m = 26; m >= 0; m--) {
+      const mins = String(m).padStart(2, '0');
+      const secs = String(Math.floor(Math.random() * 60)).padStart(2, '0');
+      buffer = buffer.replace(/  \d{2}:\d{2}\n?$/, '');
+      println('  ' + mins + ':' + secs);
+      await sleep(m > 5 ? 200 : 400);
+    }
+
+    await sleep(400);
+
+    // Flash
+    term.style.color = '#fff';
+    term.style.textShadow = '0 0 20px #fff';
+    await sleep(100);
+    term.style.color = '';
+    term.style.textShadow = '';
+    await sleep(100);
+    term.style.color = '#fff';
+    term.style.textShadow = '0 0 20px #fff';
+    await sleep(100);
+    term.style.color = '';
+    term.style.textShadow = '';
+
+    await sleep(600);
+    clear();
+    println('');
+    println('');
+    await woprPrint('  WINNER: NONE', 50);
+    println('');
+    await sleep(2000);
+  }
+
+  // Tic-tac-toe sequence
+  async function ticTacToe() {
+    clear();
+    await sleep(500);
+    println('');
+    await woprPrint('  A STRANGE GAME.', 60);
+    println('');
+    await sleep(1200);
+    println('');
+
+    // Play through several tic-tac-toe games rapidly
+    const boards = [
+      // Game 1: X wins (then doesn't)
+      [' ',' ',' ',' ',' ',' ',' ',' ',' '],
+      ['X',' ',' ',' ',' ',' ',' ',' ',' '],
+      ['X',' ',' ',' ','O',' ',' ',' ',' '],
+      ['X',' ','X',' ','O',' ',' ',' ',' '],
+      ['X','O','X',' ','O',' ',' ',' ',' '],
+      ['X','O','X',' ','O',' ','X',' ',' '],
+      ['X','O','X','O','O',' ','X',' ',' '],
+      ['X','O','X','O','O','X','X',' ',' '],
+      ['X','O','X','O','O','X','X','O',' '],
+      ['X','O','X','O','O','X','X','O','X'],
+    ];
+
+    // Show a few rapid games
+    for (let game = 0; game < 3; game++) {
+      for (const board of boards) {
+        clear();
+        println('');
+        println('  TIC-TAC-TOE  GAME ' + (game * 4 + boards.indexOf(board) + 1));
+        println('');
+        for (let r = 0; r < 3; r++) {
+          const row = '       ' + board[r*3] + ' | ' + board[r*3+1] + ' | ' + board[r*3+2];
+          println(row);
+          if (r < 2) println('      ---+---+---');
+        }
+        println('');
+        println('  RESULT: DRAW');
+        await sleep(100);
+      }
+      await sleep(300);
+    }
+
+    // Speed up -- just flash results
+    for (let g = 13; g <= 50; g++) {
+      clear();
+      println('');
+      println('  TIC-TAC-TOE  GAME ' + g);
+      println('');
+      // Random filled board
+      const b = [];
+      const chars = ['X','O'];
+      for (let i = 0; i < 9; i++) b.push(chars[i % 2]);
+      // Shuffle
+      for (let i = b.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [b[i], b[j]] = [b[j], b[i]];
+      }
+      for (let r = 0; r < 3; r++) {
+        println('       ' + b[r*3] + ' | ' + b[r*3+1] + ' | ' + b[r*3+2]);
+        if (r < 2) println('      ---+---+---');
+      }
+      println('');
+      println('  RESULT: DRAW');
+      await sleep(g < 30 ? 150 : 60);
+    }
+
+    await sleep(1000);
+  }
+
+  // The final lesson
+  async function finalLesson() {
+    clear();
+    await sleep(800);
+    println('');
+    println('');
+    println('');
+    println('');
+    println('');
+    println('');
+    println('');
+    await woprPrint('  A STRANGE GAME.', 80);
+    println('');
+    await sleep(1200);
+    println('');
+    await woprPrint('  THE ONLY WINNING MOVE IS', 60);
+    println('');
+    await woprPrint('  NOT TO PLAY.', 60);
+    println('');
+    await sleep(3000);
+    println('');
+    println('');
+    await woprPrint('  HOW ABOUT A NICE GAME OF CHESS?', 50);
+    println('');
+
+    await sleep(5000);
+
+    // Fade to black
+    term.style.color = '#000';
+    await sleep(1500);
+    term.style.color = '';
+  }
+
+  async function main() {
+    while (true) {
+      await dosBoot();
+      await modemConnect();
+      await woprLogin();
+      await gamesList();
+      await startGame();
+      await warSimulation();
+      await ticTacToe();
+      await finalLesson();
+      await sleep(2000);
+    }
+  }
+
+  main();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Centipede</title>
+<style>
+:root { --bg: #0a0a0a; --text: #e0e0e0; --ui-bg: #1a1a1a; --player: #4caf50; --accent: #4caf50; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #e0e0e0; --text: #222; --ui-bg: #ccc; --player: #2e7d32; --accent: #2e7d32; }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; user-select: none; }
+canvas { display: block; }
+#ui { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--ui-bg); font-size: 16px; font-weight: bold; letter-spacing: 1px; border-radius: 6px 6px 0 0; width: 480px; max-width: 100vw; }
+#ui .score { color: var(--accent); }
+#demoBanner { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); background: #000c; color: #ff0; font-size: 14px; font-weight: bold; letter-spacing: 2px; padding: 6px 18px; border-radius: 4px; pointer-events: none; display: none; z-index: 10; }
+</style>
+</head>
+<body>
+<div id="ui" style="width:480px;max-width:100vw;">
+  <span class="score" id="scoreDisplay">Score: 0</span>
+  <span>CENTIPEDE</span>
+  <span id="livesDisplay">Lives: 3</span>
+</div>
+<canvas id="game" width="480" height="520"></canvas>
+<div id="demoBanner">DEMO MODE &mdash; press any key to play</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = 480, H = 520;
+const GRID = 16, COLS = W / GRID, ROWS = H / GRID;
+const PLAYER_ZONE = 5; // bottom rows player can move in
+
+let player, bullets, mushrooms, centipede, spider, spiderTimer;
+let score, lives, level, gameState;
+let demoMode = false;
+const IDLE_TIMEOUT = 30000;
+let lastInteraction = performance.now();
+let highScore = 0;
+try { highScore = parseInt(localStorage.getItem('centipede_hi') || '0', 10); } catch(e) {}
+
+let keys = {};
+
+function initMushrooms() {
+  mushrooms = [];
+  for (let i = 0; i < 30 + level * 5; i++) {
+    const gx = Math.floor(Math.random() * COLS);
+    const gy = Math.floor(Math.random() * (ROWS - PLAYER_ZONE - 2)) + 1;
+    if (!mushrooms.some(m => m.gx === gx && m.gy === gy)) {
+      mushrooms.push({ gx, gy, hp: 4 });
+    }
+  }
+}
+
+function initCentipede() {
+  centipede = [];
+  const len = 10 + level;
+  for (let i = 0; i < len; i++) {
+    centipede.push({
+      x: (COLS / 2 - i) * GRID + GRID / 2,
+      y: GRID / 2,
+      dir: 1,
+      gy: 0,
+      head: i === 0
+    });
+  }
+}
+
+function resetGame() {
+  player = { x: W / 2, y: H - GRID * 2 };
+  bullets = [];
+  score = 0; lives = 3; level = 1;
+  spider = null; spiderTimer = 0;
+  initMushrooms(); initCentipede();
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('scoreDisplay').textContent = 'Score: ' + score;
+  document.getElementById('livesDisplay').textContent = 'Lives: ' + lives;
+}
+
+function resetIdleTimer() { lastInteraction = performance.now(); if (demoMode) exitDemo(); }
+
+document.addEventListener('keydown', (e) => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s',' '].includes(e.key)) {
+    e.preventDefault(); resetIdleTimer();
+    if (demoMode) return;
+    if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; return; }
+    keys[e.key] = true;
+  }
+});
+document.addEventListener('keyup', (e) => { keys[e.key] = false; });
+
+canvas.addEventListener('click', () => {
+  resetIdleTimer();
+  if (demoMode) return;
+  if (gameState === 'title' || gameState === 'gameover') { resetGame(); gameState = 'playing'; }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (demoMode || gameState !== 'playing') return;
+  lastInteraction = performance.now();
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (W / rect.width);
+  const my = (e.clientY - rect.top) * (H / rect.height);
+  player.x = Math.max(GRID / 2, Math.min(W - GRID / 2, mx));
+  player.y = Math.max(H - PLAYER_ZONE * GRID, Math.min(H - GRID / 2, my));
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (demoMode || gameState !== 'playing') return;
+  lastInteraction = performance.now();
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.touches[0].clientX - rect.left) * (W / rect.width);
+  const my = (e.touches[0].clientY - rect.top) * (H / rect.height);
+  player.x = Math.max(GRID / 2, Math.min(W - GRID / 2, mx));
+  player.y = Math.max(H - PLAYER_ZONE * GRID, Math.min(H - GRID / 2, my));
+}, { passive: false });
+
+['mousedown','touchstart'].forEach(evt => { document.addEventListener(evt, () => { lastInteraction = performance.now(); }); });
+
+function enterDemo() {
+  demoMode = true;
+  document.getElementById('demoBanner').style.display = 'block';
+  resetGame(); gameState = 'playing';
+}
+function exitDemo() {
+  demoMode = false;
+  document.getElementById('demoBanner').style.display = 'none';
+  gameState = 'title'; keys = {};
+}
+
+let fireCooldown = 0;
+function demoAI() {
+  if (!demoMode || gameState !== 'playing') return;
+  // Find nearest threat
+  let target = null, minDist = Infinity;
+  for (const seg of centipede) {
+    const d = Math.hypot(seg.x - player.x, seg.y - player.y);
+    if (d < minDist) { minDist = d; target = seg; }
+  }
+  if (spider) {
+    const sd = Math.hypot(spider.x - player.x, spider.y - player.y);
+    if (sd < minDist) { target = spider; }
+  }
+
+  if (target) {
+    // Move toward target X
+    if (player.x < target.x - 4) player.x += 2.5;
+    else if (player.x > target.x + 4) player.x -= 2.5;
+    // Stay in zone
+    player.x = Math.max(GRID / 2, Math.min(W - GRID / 2, player.x));
+  }
+
+  // Auto-fire
+  if (bullets.length < 2) {
+    bullets.push({ x: player.x, y: player.y - GRID / 2, dy: -8 });
+  }
+}
+
+function update() {
+  if (!demoMode && (gameState === 'title' || gameState === 'gameover')) {
+    if (performance.now() - lastInteraction > IDLE_TIMEOUT) enterDemo();
+  }
+  if (gameState !== 'playing') return;
+
+  if (demoMode) {
+    demoAI();
+  } else {
+    const spd = 3;
+    if (keys['ArrowLeft'] || keys['a']) player.x -= spd;
+    if (keys['ArrowRight'] || keys['d']) player.x += spd;
+    if (keys['ArrowUp'] || keys['w']) player.y -= spd;
+    if (keys['ArrowDown'] || keys['s']) player.y += spd;
+    player.x = Math.max(GRID / 2, Math.min(W - GRID / 2, player.x));
+    player.y = Math.max(H - PLAYER_ZONE * GRID, Math.min(H - GRID / 2, player.y));
+
+    fireCooldown--;
+    if (keys[' '] && fireCooldown <= 0 && bullets.length < 2) {
+      bullets.push({ x: player.x, y: player.y - GRID / 2, dy: -8 });
+      fireCooldown = 8;
+    }
+  }
+
+  // Bullets
+  bullets.forEach(b => b.y += b.dy);
+  bullets = bullets.filter(b => b.y > -10);
+
+  // Bullet vs mushroom
+  for (const b of bullets) {
+    for (let i = mushrooms.length - 1; i >= 0; i--) {
+      const m = mushrooms[i];
+      if (Math.abs(b.x - (m.gx * GRID + GRID / 2)) < GRID / 2 && Math.abs(b.y - (m.gy * GRID + GRID / 2)) < GRID / 2) {
+        m.hp--;
+        b.y = -100;
+        if (m.hp <= 0) { mushrooms.splice(i, 1); score += 1; updateUI(); }
+        break;
+      }
+    }
+  }
+
+  // Bullet vs centipede
+  for (const b of bullets) {
+    for (let i = centipede.length - 1; i >= 0; i--) {
+      const seg = centipede[i];
+      if (Math.abs(b.x - seg.x) < GRID / 2 && Math.abs(b.y - seg.y) < GRID / 2) {
+        b.y = -100;
+        // Drop mushroom
+        const gx = Math.floor(seg.x / GRID), gy = Math.floor(seg.y / GRID);
+        if (!mushrooms.some(m => m.gx === gx && m.gy === gy)) {
+          mushrooms.push({ gx, gy, hp: 4 });
+        }
+        centipede.splice(i, 1);
+        // Mark new head
+        if (i < centipede.length && i > 0) centipede[i].head = true;
+        if (i === 0 && centipede.length > 0) centipede[0].head = true;
+        score += seg.head ? 100 : 10;
+        updateUI();
+        break;
+      }
+    }
+  }
+
+  // Bullet vs spider
+  if (spider) {
+    for (const b of bullets) {
+      if (Math.abs(b.x - spider.x) < GRID && Math.abs(b.y - spider.y) < GRID) {
+        b.y = -100;
+        const dist = Math.hypot(spider.x - player.x, spider.y - player.y);
+        score += dist < 50 ? 900 : (dist < 100 ? 600 : 300);
+        spider = null;
+        updateUI();
+        break;
+      }
+    }
+  }
+
+  // Move centipede
+  for (const seg of centipede) {
+    const nextX = seg.x + seg.dir * 1.5;
+    const gx = Math.floor(nextX / GRID), gy = Math.floor(seg.y / GRID);
+    const blocked = nextX < GRID / 2 || nextX > W - GRID / 2 ||
+      mushrooms.some(m => m.gx === gx && m.gy === gy);
+
+    if (blocked) {
+      seg.dir *= -1;
+      seg.y += GRID;
+      seg.gy = Math.floor(seg.y / GRID);
+    } else {
+      seg.x = nextX;
+    }
+  }
+
+  // Check if centipede reached player zone
+  for (const seg of centipede) {
+    if (seg.y > H - GRID) {
+      seg.y = H - GRID;
+      seg.dir *= -1;
+    }
+  }
+
+  // Spider
+  spiderTimer++;
+  if (!spider && spiderTimer > 200) {
+    spider = { x: Math.random() > 0.5 ? 0 : W, y: H - PLAYER_ZONE * GRID, dx: (Math.random() > 0.5 ? 1 : -1) * 2, dy: 0, timer: 0 };
+    spiderTimer = 0;
+  }
+  if (spider) {
+    spider.timer++;
+    spider.x += spider.dx;
+    spider.dy = Math.sin(spider.timer * 0.1) * 2;
+    spider.y += spider.dy;
+    spider.y = Math.max(H - PLAYER_ZONE * GRID - GRID * 2, Math.min(H - GRID, spider.y));
+    if (spider.x < -GRID || spider.x > W + GRID) spider = null;
+
+    // Spider eats mushrooms
+    if (spider) {
+      for (let i = mushrooms.length - 1; i >= 0; i--) {
+        const m = mushrooms[i];
+        if (Math.abs(spider.x - (m.gx * GRID + GRID / 2)) < GRID && Math.abs(spider.y - (m.gy * GRID + GRID / 2)) < GRID) {
+          mushrooms.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  // Player collision
+  let hit = false;
+  for (const seg of centipede) {
+    if (Math.abs(seg.x - player.x) < GRID * 0.7 && Math.abs(seg.y - player.y) < GRID * 0.7) { hit = true; break; }
+  }
+  if (spider && Math.abs(spider.x - player.x) < GRID && Math.abs(spider.y - player.y) < GRID) hit = true;
+
+  if (hit) {
+    lives--;
+    updateUI();
+    if (lives <= 0) {
+      if (demoMode) { resetGame(); gameState = 'playing'; return; }
+      gameState = 'gameover';
+      if (score > highScore) { highScore = score; try { localStorage.setItem('centipede_hi', String(highScore)); } catch(e) {} }
+      return;
+    }
+    player.x = W / 2; player.y = H - GRID * 2;
+    bullets = [];
+  }
+
+  // Level clear
+  if (centipede.length === 0) {
+    level++;
+    initCentipede();
+    // Repair mushrooms
+    mushrooms.forEach(m => m.hp = 4);
+  }
+}
+
+function draw() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+  const playerColor = getComputedStyle(document.documentElement).getPropertyValue('--player').trim();
+
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // Mushrooms
+  for (const m of mushrooms) {
+    const mx = m.gx * GRID + GRID / 2, my = m.gy * GRID + GRID / 2;
+    const alpha = m.hp / 4;
+    ctx.fillStyle = `rgba(139,195,74,${alpha})`;
+    // Mushroom cap
+    ctx.beginPath(); ctx.arc(mx, my - 2, 6, Math.PI, 0); ctx.fill();
+    // Stem
+    ctx.fillRect(mx - 2, my - 2, 4, 6);
+  }
+
+  // Centipede
+  for (let i = centipede.length - 1; i >= 0; i--) {
+    const seg = centipede[i];
+    if (seg.head) {
+      ctx.fillStyle = '#f44336';
+      ctx.beginPath(); ctx.arc(seg.x, seg.y, GRID / 2 + 1, 0, Math.PI * 2); ctx.fill();
+      // Eyes
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(seg.x - 3, seg.y - 2, 2, 0, Math.PI * 2); ctx.arc(seg.x + 3, seg.y - 2, 2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#4caf50';
+      ctx.beginPath(); ctx.arc(seg.x, seg.y, GRID / 2 - 1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Spider
+  if (spider) {
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath(); ctx.arc(spider.x, spider.y, GRID / 2 + 2, 0, Math.PI * 2); ctx.fill();
+    // Legs
+    ctx.strokeStyle = '#ff9800'; ctx.lineWidth = 1.5;
+    for (let a = 0; a < 4; a++) {
+      const ang = (a / 4) * Math.PI - Math.PI / 4 + Math.sin(spider.timer * 0.3 + a) * 0.3;
+      ctx.beginPath(); ctx.moveTo(spider.x, spider.y);
+      ctx.lineTo(spider.x + Math.cos(ang) * 14, spider.y + Math.sin(ang) * 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(spider.x, spider.y);
+      ctx.lineTo(spider.x - Math.cos(ang) * 14, spider.y + Math.sin(ang) * 14); ctx.stroke();
+    }
+  }
+
+  // Player
+  ctx.fillStyle = playerColor;
+  ctx.beginPath();
+  ctx.moveTo(player.x, player.y - GRID / 2);
+  ctx.lineTo(player.x - GRID / 2, player.y + GRID / 2);
+  ctx.lineTo(player.x + GRID / 2, player.y + GRID / 2);
+  ctx.closePath(); ctx.fill();
+
+  // Bullets
+  ctx.fillStyle = '#ff0';
+  bullets.forEach(b => ctx.fillRect(b.x - 1, b.y, 2, 6));
+
+  // Player zone line
+  ctx.strokeStyle = '#fff2'; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(0, H - PLAYER_ZONE * GRID); ctx.lineTo(W, H - PLAYER_ZONE * GRID); ctx.stroke();
+
+  // Title
+  if (gameState === 'title' && !demoMode) {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, H * 0.2, W, H * 0.5);
+    ctx.fillStyle = '#4caf50'; ctx.font = 'bold 46px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText('CENTIPEDE', W / 2, H * 0.35);
+    ctx.fillStyle = textColor; ctx.font = '14px Courier New';
+    ctx.fillText('Mouse or arrows to move, Space to shoot', W / 2, H * 0.43);
+    ctx.fillText('Destroy the centipede and watch for spiders!', W / 2, H * 0.48);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 18px Courier New';
+    ctx.fillText('Click or press Space to start', W / 2, H * 0.57);
+    if (highScore > 0) { ctx.fillStyle = '#aaa'; ctx.font = '14px Courier New'; ctx.fillText('High Score: ' + highScore, W / 2, H * 0.63); }
+  }
+
+  // Game over
+  if (gameState === 'gameover') {
+    ctx.fillStyle = '#000c'; ctx.fillRect(0, H * 0.3, W, H * 0.3);
+    ctx.fillStyle = '#f44'; ctx.font = 'bold 42px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', W / 2, H * 0.42);
+    ctx.fillStyle = textColor; ctx.font = '18px Courier New';
+    ctx.fillText('Score: ' + score + '   High: ' + highScore, W / 2, H * 0.50);
+    ctx.fillStyle = '#ff0'; ctx.font = 'bold 16px Courier New';
+    ctx.fillText('Click or press Space to restart', W / 2, H * 0.56);
+  }
+}
+
+let lastTime = 0;
+function gameLoop(time) {
+  const dt = time - lastTime;
+  if (dt >= 16) { update(); draw(); lastTime = time; }
+  requestAnimationFrame(gameLoop);
+}
+
+resetGame(); gameState = 'title';
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

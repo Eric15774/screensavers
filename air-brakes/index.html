@@ -21,21 +21,21 @@
 
   .pipe {
     fill: none;
-    stroke: #1e2030;
+    stroke: #3a4460;
     stroke-width: 4;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .pipe-active {
-    stroke: #2a3548;
+    stroke: #5a7898;
   }
   .component-body {
     fill: #10121a;
-    stroke: #2a3040;
+    stroke: #4a5a78;
     stroke-width: 2;
   }
   .component-label {
-    fill: #445566;
+    fill: #8899bb;
     font-size: 11px;
     font-family: 'Segoe UI', system-ui, sans-serif;
     letter-spacing: 1px;
@@ -52,7 +52,7 @@
   }
   .gauge-bg {
     fill: none;
-    stroke: #1a1e2a;
+    stroke: #2a3448;
     stroke-width: 6;
     stroke-linecap: round;
   }
@@ -63,7 +63,7 @@
     transition: stroke 0.3s;
   }
   .status-text {
-    fill: #3a5060;
+    fill: #6a90a8;
     font-size: 12px;
     font-family: 'Segoe UI', system-ui, sans-serif;
     text-anchor: middle;
@@ -86,7 +86,7 @@
     filter: url(#textglow);
   }
   .spring-line {
-    stroke: #2a3040;
+    stroke: #4a5a78;
     stroke-width: 2;
     fill: none;
   }
@@ -114,12 +114,12 @@
     <rect class="component-body" x="60" y="100" width="90" height="60" rx="8"/>
     <text class="component-label" x="105" y="90">Compressor</text>
     <!-- Piston lines inside -->
-    <line x1="80" y1="115" x2="80" y2="145" stroke="#1e2030" stroke-width="2" id="piston1"/>
-    <line x1="95" y1="118" x2="95" y2="148" stroke="#1e2030" stroke-width="2" id="piston2"/>
-    <line x1="110" y1="115" x2="110" y2="145" stroke="#1e2030" stroke-width="2" id="piston3"/>
-    <line x1="125" y1="118" x2="125" y2="148" stroke="#1e2030" stroke-width="2" id="piston4"/>
+    <line x1="80" y1="115" x2="80" y2="145" stroke="#3a4a68" stroke-width="2" id="piston1"/>
+    <line x1="95" y1="118" x2="95" y2="148" stroke="#3a4a68" stroke-width="2" id="piston2"/>
+    <line x1="110" y1="115" x2="110" y2="145" stroke="#3a4a68" stroke-width="2" id="piston3"/>
+    <line x1="125" y1="118" x2="125" y2="148" stroke="#3a4a68" stroke-width="2" id="piston4"/>
     <!-- Engine drive indicator -->
-    <text class="component-label" x="105" y="175" style="font-size:9px;fill:#334455;">Engine Driven</text>
+    <text class="component-label" x="105" y="175" style="font-size:9px;fill:#667890;">Engine Driven</text>
   </g>
 
   <!-- ===== GOVERNOR ===== -->
@@ -137,11 +137,11 @@
     <rect class="component-body" x="330" y="105" width="60" height="50" rx="6"/>
     <text class="component-label" x="360" y="98">Air Dryer</text>
     <!-- Desiccant dots -->
-    <circle cx="345" cy="125" r="3" fill="#1a2030"/>
-    <circle cx="358" cy="120" r="2.5" fill="#1a2030"/>
-    <circle cx="370" cy="128" r="3" fill="#1a2030"/>
-    <circle cx="350" cy="138" r="2.5" fill="#1a2030"/>
-    <circle cx="365" cy="140" r="2" fill="#1a2030"/>
+    <circle cx="345" cy="125" r="3" fill="#2a3550"/>
+    <circle cx="358" cy="120" r="2.5" fill="#2a3550"/>
+    <circle cx="370" cy="128" r="3" fill="#2a3550"/>
+    <circle cx="350" cy="138" r="2.5" fill="#2a3550"/>
+    <circle cx="365" cy="140" r="2" fill="#2a3550"/>
   </g>
 
   <!-- Pipe: Governor to Air Dryer -->
@@ -151,7 +151,7 @@
   <g id="wet-tank">
     <rect class="component-body" x="460" y="95" width="100" height="70" rx="12" fill="url(#tankGrad)"/>
     <text class="component-label" x="510" y="88">Supply Tank</text>
-    <text class="component-label" x="510" y="178" style="font-size:9px;fill:#334455;">(Wet)</text>
+    <text class="component-label" x="510" y="178" style="font-size:9px;fill:#667890;">(Wet)</text>
   </g>
 
   <!-- Pipe: Air Dryer to Wet Tank -->
@@ -174,8 +174,8 @@
   <path class="pipe pipe-active" id="pipe-wet-sec" d="M 530,165 L 530,210 L 610,210 L 610,270"/>
 
   <!-- One-way valve indicators -->
-  <polygon points="490,195 485,205 495,205" fill="#1e2838" stroke="#2a3548" stroke-width="1"/>
-  <polygon points="530,195 525,205 535,205" fill="#1e2838" stroke="#2a3548" stroke-width="1"/>
+  <polygon points="490,195 485,205 495,205" fill="#1e2838" stroke="#4a6a88" stroke-width="1"/>
+  <polygon points="530,195 525,205 535,205" fill="#1e2838" stroke="#4a6a88" stroke-width="1"/>
 
   <!-- ===== PRESSURE GAUGES ===== -->
   <!-- Primary gauge -->
@@ -210,8 +210,8 @@
     <rect class="component-body" x="490" y="400" width="80" height="50" rx="6"/>
     <text class="component-label" x="530" y="393">Brake Valve</text>
     <!-- Pedal symbol -->
-    <path d="M 520,410 L 520,440 L 540,440 L 540,420 Z" fill="none" stroke="#2a3548" stroke-width="2"/>
-    <text class="component-label" x="530" y="463" style="font-size:9px;fill:#334455;">(Foot Pedal)</text>
+    <path d="M 520,410 L 520,440 L 540,440 L 540,420 Z" fill="none" stroke="#4a6a88" stroke-width="2"/>
+    <text class="component-label" x="530" y="463" style="font-size:9px;fill:#667890;">(Foot Pedal)</text>
   </g>
 
   <!-- Pipes: Tanks to Foot Valve -->
@@ -223,13 +223,13 @@
     <rect class="component-body" x="770" y="420" width="70" height="45" rx="6"/>
     <text class="component-label" x="805" y="413">Front Brakes</text>
     <!-- Diaphragm line -->
-    <line x1="805" y1="425" x2="805" y2="460" stroke="#2a3548" stroke-width="1.5"/>
+    <line x1="805" y1="425" x2="805" y2="460" stroke="#4a6a88" stroke-width="1.5"/>
     <!-- Push rod -->
-    <line x1="840" y1="442" x2="860" y2="442" stroke="#2a3548" stroke-width="2.5"/>
+    <line x1="840" y1="442" x2="860" y2="442" stroke="#4a6a88" stroke-width="2.5"/>
     <!-- Slack adjuster -->
-    <path d="M 860,435 L 870,442 L 860,449" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <path d="M 860,435 L 870,442 L 860,449" fill="none" stroke="#4a6a88" stroke-width="2"/>
     <!-- Drum -->
-    <circle cx="880" cy="442" r="12" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <circle cx="880" cy="442" r="12" fill="none" stroke="#4a6a88" stroke-width="2"/>
   </g>
 
   <!-- Pipe: Foot valve to front brakes -->
@@ -240,16 +240,16 @@
     <rect class="component-body" x="770" y="510" width="70" height="55" rx="6"/>
     <text class="component-label" x="805" y="503">Rear Brakes</text>
     <!-- Service side -->
-    <line x1="805" y1="520" x2="805" y2="540" stroke="#2a3548" stroke-width="1.5"/>
+    <line x1="805" y1="520" x2="805" y2="540" stroke="#4a6a88" stroke-width="1.5"/>
     <!-- Spring side -->
     <path class="spring-line" d="M 790,545 L 793,548 L 797,542 L 801,548 L 805,542 L 809,548 L 813,542 L 817,548 L 820,545" id="spring"/>
     <text class="component-label" x="805" y="575" style="font-size:8px;">Spring Brake</text>
     <!-- Push rod -->
-    <line x1="840" y1="535" x2="860" y2="535" stroke="#2a3548" stroke-width="2.5"/>
+    <line x1="840" y1="535" x2="860" y2="535" stroke="#4a6a88" stroke-width="2.5"/>
     <!-- Slack adjuster -->
-    <path d="M 860,528 L 870,535 L 860,542" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <path d="M 860,528 L 870,535 L 860,542" fill="none" stroke="#4a6a88" stroke-width="2"/>
     <!-- Drum -->
-    <circle cx="880" cy="535" r="12" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <circle cx="880" cy="535" r="12" fill="none" stroke="#4a6a88" stroke-width="2"/>
   </g>
 
   <!-- Pipe: Foot valve to rear brakes -->
@@ -433,7 +433,7 @@ function animatePistons() {
     const baseY2 = i % 2 === 0 ? 148 : 145;
     p.setAttribute('y1', baseY1 + offset);
     p.setAttribute('y2', baseY2 + offset);
-    p.setAttribute('stroke', state.compressorOn ? '#3a5060' : '#1e2030');
+    p.setAttribute('stroke', state.compressorOn ? '#5a80a0' : '#3a4a68');
   }
 }
 
@@ -520,8 +520,8 @@ function updateDrums() {
     frontDrum.setAttribute('stroke', '#806040');
     rearDrum.setAttribute('stroke', '#806040');
   } else {
-    frontDrum.setAttribute('stroke', '#2a3548');
-    rearDrum.setAttribute('stroke', '#2a3548');
+    frontDrum.setAttribute('stroke', '#4a6a88');
+    rearDrum.setAttribute('stroke', '#4a6a88');
   }
 }
 

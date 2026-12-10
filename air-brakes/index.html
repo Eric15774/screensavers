@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Air Brake System</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #08090e;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    cursor: none;
+  }
+  svg { width: 95vw; height: 90vh; }
+
+  .pipe {
+    fill: none;
+    stroke: #1e2030;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .pipe-active {
+    stroke: #2a3548;
+  }
+  .component-body {
+    fill: #10121a;
+    stroke: #2a3040;
+    stroke-width: 2;
+  }
+  .component-label {
+    fill: #445566;
+    font-size: 11px;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-anchor: middle;
+  }
+  .pressure-text {
+    fill: #50b4dc;
+    font-size: 13px;
+    font-family: 'Segoe UI Semibold', system-ui, sans-serif;
+    font-weight: 600;
+    text-anchor: middle;
+    letter-spacing: 1px;
+  }
+  .gauge-bg {
+    fill: none;
+    stroke: #1a1e2a;
+    stroke-width: 6;
+    stroke-linecap: round;
+  }
+  .gauge-fill {
+    fill: none;
+    stroke-width: 6;
+    stroke-linecap: round;
+    transition: stroke 0.3s;
+  }
+  .status-text {
+    fill: #3a5060;
+    font-size: 12px;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    text-anchor: middle;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .air-particle {
+    fill: #50b4dc;
+    opacity: 0;
+  }
+  .phase-label {
+    fill: #50b4dc;
+    font-size: 14px;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-weight: 300;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    text-anchor: middle;
+    opacity: 0;
+    filter: url(#textglow);
+  }
+  .spring-line {
+    stroke: #2a3040;
+    stroke-width: 2;
+    fill: none;
+  }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1100 600" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="textglow">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <radialGradient id="tankGrad">
+      <stop offset="0%" stop-color="#151828"/>
+      <stop offset="100%" stop-color="#0c0e16"/>
+    </radialGradient>
+  </defs>
+
+  <!-- ===== COMPRESSOR ===== -->
+  <g id="compressor">
+    <rect class="component-body" x="60" y="100" width="90" height="60" rx="8"/>
+    <text class="component-label" x="105" y="90">Compressor</text>
+    <!-- Piston lines inside -->
+    <line x1="80" y1="115" x2="80" y2="145" stroke="#1e2030" stroke-width="2" id="piston1"/>
+    <line x1="95" y1="118" x2="95" y2="148" stroke="#1e2030" stroke-width="2" id="piston2"/>
+    <line x1="110" y1="115" x2="110" y2="145" stroke="#1e2030" stroke-width="2" id="piston3"/>
+    <line x1="125" y1="118" x2="125" y2="148" stroke="#1e2030" stroke-width="2" id="piston4"/>
+    <!-- Engine drive indicator -->
+    <text class="component-label" x="105" y="175" style="font-size:9px;fill:#334455;">Engine Driven</text>
+  </g>
+
+  <!-- ===== GOVERNOR ===== -->
+  <g id="governor">
+    <circle class="component-body" cx="250" cy="130" r="25"/>
+    <text class="component-label" x="250" y="100">Governor</text>
+    <text class="status-text" id="gov-status" x="250" y="134">--</text>
+  </g>
+
+  <!-- Pipe: Compressor to Governor -->
+  <path class="pipe pipe-active" id="pipe-comp-gov" d="M 150,130 L 225,130"/>
+
+  <!-- ===== AIR DRYER ===== -->
+  <g id="air-dryer">
+    <rect class="component-body" x="330" y="105" width="60" height="50" rx="6"/>
+    <text class="component-label" x="360" y="98">Air Dryer</text>
+    <!-- Desiccant dots -->
+    <circle cx="345" cy="125" r="3" fill="#1a2030"/>
+    <circle cx="358" cy="120" r="2.5" fill="#1a2030"/>
+    <circle cx="370" cy="128" r="3" fill="#1a2030"/>
+    <circle cx="350" cy="138" r="2.5" fill="#1a2030"/>
+    <circle cx="365" cy="140" r="2" fill="#1a2030"/>
+  </g>
+
+  <!-- Pipe: Governor to Air Dryer -->
+  <path class="pipe pipe-active" id="pipe-gov-dryer" d="M 275,130 L 330,130"/>
+
+  <!-- ===== WET TANK (Supply) ===== -->
+  <g id="wet-tank">
+    <rect class="component-body" x="460" y="95" width="100" height="70" rx="12" fill="url(#tankGrad)"/>
+    <text class="component-label" x="510" y="88">Supply Tank</text>
+    <text class="component-label" x="510" y="178" style="font-size:9px;fill:#334455;">(Wet)</text>
+  </g>
+
+  <!-- Pipe: Air Dryer to Wet Tank -->
+  <path class="pipe pipe-active" id="pipe-dryer-wet" d="M 390,130 L 460,130"/>
+
+  <!-- ===== PRIMARY TANK ===== -->
+  <g id="primary-tank">
+    <rect class="component-body" x="400" y="270" width="100" height="70" rx="12" fill="url(#tankGrad)"/>
+    <text class="component-label" x="450" y="262">Primary Tank</text>
+  </g>
+
+  <!-- ===== SECONDARY TANK ===== -->
+  <g id="secondary-tank">
+    <rect class="component-body" x="560" y="270" width="100" height="70" rx="12" fill="url(#tankGrad)"/>
+    <text class="component-label" x="610" y="262">Secondary Tank</text>
+  </g>
+
+  <!-- Pipes: Wet Tank down to Primary and Secondary -->
+  <path class="pipe pipe-active" id="pipe-wet-pri" d="M 490,165 L 490,210 L 450,210 L 450,270"/>
+  <path class="pipe pipe-active" id="pipe-wet-sec" d="M 530,165 L 530,210 L 610,210 L 610,270"/>
+
+  <!-- One-way valve indicators -->
+  <polygon points="490,195 485,205 495,205" fill="#1e2838" stroke="#2a3548" stroke-width="1"/>
+  <polygon points="530,195 525,205 535,205" fill="#1e2838" stroke="#2a3548" stroke-width="1"/>
+
+  <!-- ===== PRESSURE GAUGES ===== -->
+  <!-- Primary gauge -->
+  <g id="gauge-primary" transform="translate(300, 310)">
+    <circle class="component-body" cx="0" cy="0" r="30"/>
+    <path class="gauge-bg" d="M -20,-15 A 25,25 0 1,1 20,-15"/>
+    <path class="gauge-fill" id="gauge-pri-fill" d="M -20,-15 A 25,25 0 1,1 20,-15" stroke="#2a4a5a"
+      stroke-dasharray="110" stroke-dashoffset="110"/>
+    <text class="pressure-text" id="pri-psi" x="0" y="5">0</text>
+    <text class="component-label" x="0" y="18" style="font-size:8px;">PSI</text>
+    <text class="component-label" x="0" y="-40">Primary</text>
+  </g>
+
+  <!-- Secondary gauge -->
+  <g id="gauge-secondary" transform="translate(750, 310)">
+    <circle class="component-body" cx="0" cy="0" r="30"/>
+    <path class="gauge-bg" d="M -20,-15 A 25,25 0 1,1 20,-15"/>
+    <path class="gauge-fill" id="gauge-sec-fill" d="M -20,-15 A 25,25 0 1,1 20,-15" stroke="#2a4a5a"
+      stroke-dasharray="110" stroke-dashoffset="110"/>
+    <text class="pressure-text" id="sec-psi" x="0" y="5">0</text>
+    <text class="component-label" x="0" y="18" style="font-size:8px;">PSI</text>
+    <text class="component-label" x="0" y="-40">Secondary</text>
+  </g>
+
+  <!-- Pipe: Primary tank to gauge -->
+  <path class="pipe" d="M 400,305 L 330,305"/>
+  <!-- Pipe: Secondary tank to gauge -->
+  <path class="pipe" d="M 660,305 L 720,305"/>
+
+  <!-- ===== FOOT VALVE (Brake Pedal) ===== -->
+  <g id="foot-valve">
+    <rect class="component-body" x="490" y="400" width="80" height="50" rx="6"/>
+    <text class="component-label" x="530" y="393">Brake Valve</text>
+    <!-- Pedal symbol -->
+    <path d="M 520,410 L 520,440 L 540,440 L 540,420 Z" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <text class="component-label" x="530" y="463" style="font-size:9px;fill:#334455;">(Foot Pedal)</text>
+  </g>
+
+  <!-- Pipes: Tanks to Foot Valve -->
+  <path class="pipe pipe-active" id="pipe-pri-foot" d="M 450,340 L 450,425 L 490,425"/>
+  <path class="pipe pipe-active" id="pipe-sec-foot" d="M 610,340 L 610,425 L 570,425"/>
+
+  <!-- ===== FRONT BRAKE CHAMBERS (Secondary circuit) ===== -->
+  <g id="front-brakes">
+    <rect class="component-body" x="770" y="420" width="70" height="45" rx="6"/>
+    <text class="component-label" x="805" y="413">Front Brakes</text>
+    <!-- Diaphragm line -->
+    <line x1="805" y1="425" x2="805" y2="460" stroke="#2a3548" stroke-width="1.5"/>
+    <!-- Push rod -->
+    <line x1="840" y1="442" x2="860" y2="442" stroke="#2a3548" stroke-width="2.5"/>
+    <!-- Slack adjuster -->
+    <path d="M 860,435 L 870,442 L 860,449" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <!-- Drum -->
+    <circle cx="880" cy="442" r="12" fill="none" stroke="#2a3548" stroke-width="2"/>
+  </g>
+
+  <!-- Pipe: Foot valve to front brakes -->
+  <path class="pipe pipe-active" id="pipe-foot-front" d="M 570,435 L 650,435 L 650,442 L 770,442"/>
+
+  <!-- ===== REAR BRAKE CHAMBERS (Primary circuit - spring brakes) ===== -->
+  <g id="rear-brakes">
+    <rect class="component-body" x="770" y="510" width="70" height="55" rx="6"/>
+    <text class="component-label" x="805" y="503">Rear Brakes</text>
+    <!-- Service side -->
+    <line x1="805" y1="520" x2="805" y2="540" stroke="#2a3548" stroke-width="1.5"/>
+    <!-- Spring side -->
+    <path class="spring-line" d="M 790,545 L 793,548 L 797,542 L 801,548 L 805,542 L 809,548 L 813,542 L 817,548 L 820,545" id="spring"/>
+    <text class="component-label" x="805" y="575" style="font-size:8px;">Spring Brake</text>
+    <!-- Push rod -->
+    <line x1="840" y1="535" x2="860" y2="535" stroke="#2a3548" stroke-width="2.5"/>
+    <!-- Slack adjuster -->
+    <path d="M 860,528 L 870,535 L 860,542" fill="none" stroke="#2a3548" stroke-width="2"/>
+    <!-- Drum -->
+    <circle cx="880" cy="535" r="12" fill="none" stroke="#2a3548" stroke-width="2"/>
+  </g>
+
+  <!-- Pipe: Foot valve to rear brakes -->
+  <path class="pipe pipe-active" id="pipe-foot-rear" d="M 530,450 L 530,535 L 770,535"/>
+
+  <!-- ===== PARKING BRAKE VALVE ===== -->
+  <g id="parking-valve">
+    <rect class="component-body" x="200" y="470" width="80" height="45" rx="6"/>
+    <!-- Yellow diamond (parking brake knob) -->
+    <polygon points="240,483 252,495 240,507 228,495" fill="none" stroke="#8a7a30" stroke-width="2"/>
+    <text class="component-label" x="240" y="530">Parking Brake</text>
+  </g>
+
+  <!-- Pipe: Primary to parking valve, parking valve to spring brakes -->
+  <path class="pipe pipe-active" id="pipe-park" d="M 400,320 L 240,320 L 240,470"/>
+  <path class="pipe pipe-active" id="pipe-park-spring" d="M 240,515 L 240,555 L 770,555"/>
+
+  <!-- ===== LOW AIR WARNING ===== -->
+  <g id="low-air-warn" opacity="0">
+    <circle cx="530" cy="210" r="12" fill="#3a1515" stroke="#802020" stroke-width="2"/>
+    <text x="530" y="215" fill="#cc3030" font-size="16" font-weight="bold" text-anchor="middle">!</text>
+    <text class="component-label" x="530" y="237" style="fill:#802020;">Low Air</text>
+  </g>
+
+  <!-- Phase label -->
+  <text class="phase-label" id="phase-label" x="550" y="45"></text>
+
+  <!-- Air particles container -->
+  <g id="particles"></g>
+</svg>
+
+<script>
+// System state
+const state = {
+  primaryPSI: 0,
+  secondaryPSI: 0,
+  compressorOn: true,
+  governorCutout: 125,
+  governorCutin: 100,
+  brakesApplied: false,
+  parkingBrakeSet: true,
+  phase: 'building', // building, holding, braking, releasing, parking
+  targetPrimary: 0,
+  targetSecondary: 0,
+};
+
+const particles = [];
+const particleContainer = document.getElementById('particles');
+
+// Pipe paths for particle flow
+const pipePaths = {
+  compToTanks: [
+    {x: 150, y: 130}, {x: 250, y: 130}, {x: 360, y: 130},
+    {x: 510, y: 130}
+  ],
+  tankToPrimary: [
+    {x: 490, y: 165}, {x: 490, y: 210}, {x: 450, y: 210}, {x: 450, y: 270}
+  ],
+  tankToSecondary: [
+    {x: 530, y: 165}, {x: 530, y: 210}, {x: 610, y: 210}, {x: 610, y: 270}
+  ],
+  priToFront: [
+    {x: 610, y: 340}, {x: 610, y: 425}, {x: 570, y: 425},
+    {x: 650, y: 442}, {x: 770, y: 442}
+  ],
+  secToRear: [
+    {x: 450, y: 340}, {x: 450, y: 425}, {x: 530, y: 450},
+    {x: 530, y: 535}, {x: 770, y: 535}
+  ],
+  parkToSpring: [
+    {x: 240, y: 470}, {x: 240, y: 515}, {x: 240, y: 555}, {x: 770, y: 555}
+  ]
+};
+
+function createParticle(path, speed, color) {
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('r', '3');
+  circle.setAttribute('fill', color || '#50b4dc');
+  circle.setAttribute('opacity', '0');
+  circle.setAttribute('filter', 'url(#glow)');
+  particleContainer.appendChild(circle);
+
+  const p = {
+    el: circle,
+    path: path,
+    pos: 0,
+    speed: speed || 0.008,
+    alive: true
+  };
+  particles.push(p);
+  return p;
+}
+
+function lerpPath(path, t) {
+  if (t <= 0) return path[0];
+  if (t >= 1) return path[path.length - 1];
+  const totalSeg = path.length - 1;
+  const segFloat = t * totalSeg;
+  const seg = Math.floor(segFloat);
+  const segT = segFloat - seg;
+  const a = path[Math.min(seg, path.length - 1)];
+  const b = path[Math.min(seg + 1, path.length - 1)];
+  return {
+    x: a.x + (b.x - a.x) * segT,
+    y: a.y + (b.y - a.y) * segT
+  };
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    if (!p.alive) {
+      p.el.remove();
+      particles.splice(i, 1);
+      continue;
+    }
+    p.pos += p.speed;
+    if (p.pos > 1) {
+      p.alive = false;
+      continue;
+    }
+    const pt = lerpPath(p.path, p.pos);
+    p.el.setAttribute('cx', pt.x);
+    p.el.setAttribute('cy', pt.y);
+    // Fade in and out
+    const fade = p.pos < 0.1 ? p.pos / 0.1 : p.pos > 0.9 ? (1 - p.pos) / 0.1 : 1;
+    p.el.setAttribute('opacity', fade * 0.7);
+  }
+}
+
+// Update gauges
+function updateGauges() {
+  const priGauge = document.getElementById('gauge-pri-fill');
+  const secGauge = document.getElementById('gauge-sec-fill');
+  const priText = document.getElementById('pri-psi');
+  const secText = document.getElementById('sec-psi');
+
+  // Map PSI (0-150) to dashoffset (110-0)
+  const priOffset = 110 - (state.primaryPSI / 150) * 110;
+  const secOffset = 110 - (state.secondaryPSI / 150) * 110;
+
+  priGauge.setAttribute('stroke-dashoffset', priOffset);
+  secGauge.setAttribute('stroke-dashoffset', secOffset);
+
+  // Color based on pressure
+  const priColor = state.primaryPSI < 60 ? '#802020' : state.primaryPSI < 90 ? '#806020' : '#2a6a8a';
+  const secColor = state.secondaryPSI < 60 ? '#802020' : state.secondaryPSI < 90 ? '#806020' : '#2a6a8a';
+
+  priGauge.setAttribute('stroke', priColor);
+  secGauge.setAttribute('stroke', secColor);
+
+  priText.textContent = Math.round(state.primaryPSI);
+  secText.textContent = Math.round(state.secondaryPSI);
+
+  // Low air warning
+  const lowAir = document.getElementById('low-air-warn');
+  lowAir.setAttribute('opacity', (state.primaryPSI < 60 || state.secondaryPSI < 60) ? '0.9' : '0');
+}
+
+// Governor status
+function updateGovernor() {
+  const govText = document.getElementById('gov-status');
+  if (state.compressorOn) {
+    govText.textContent = 'CUT IN';
+    govText.setAttribute('fill', '#3a7050');
+  } else {
+    govText.textContent = 'CUT OUT';
+    govText.setAttribute('fill', '#705040');
+  }
+}
+
+// Animate compressor pistons
+let pistonPhase = 0;
+function animatePistons() {
+  if (!state.compressorOn) return;
+  pistonPhase += 0.05;
+  for (let i = 1; i <= 4; i++) {
+    const p = document.getElementById('piston' + i);
+    const offset = Math.sin(pistonPhase + i * 1.2) * 5;
+    const baseY1 = i % 2 === 0 ? 118 : 115;
+    const baseY2 = i % 2 === 0 ? 148 : 145;
+    p.setAttribute('y1', baseY1 + offset);
+    p.setAttribute('y2', baseY2 + offset);
+    p.setAttribute('stroke', state.compressorOn ? '#3a5060' : '#1e2030');
+  }
+}
+
+// Phase label
+function showPhase(text) {
+  const el = document.getElementById('phase-label');
+  el.textContent = text;
+  el.setAttribute('opacity', '0');
+  // Fade in
+  let start = performance.now();
+  function fadeIn(now) {
+    const t = Math.min((now - start) / 1000, 1);
+    el.setAttribute('opacity', t * 0.6);
+    if (t < 1) requestAnimationFrame(fadeIn);
+  }
+  requestAnimationFrame(fadeIn);
+}
+
+function hidePhase() {
+  const el = document.getElementById('phase-label');
+  let start = performance.now();
+  function fadeOut(now) {
+    const t = Math.min((now - start) / 800, 1);
+    el.setAttribute('opacity', 0.6 * (1 - t));
+    if (t < 1) requestAnimationFrame(fadeOut);
+  }
+  requestAnimationFrame(fadeOut);
+}
+
+// Spawn particles along compression path
+let spawnTimer = 0;
+function spawnFlowParticles() {
+  spawnTimer++;
+
+  if (state.compressorOn && spawnTimer % 12 === 0) {
+    createParticle(pipePaths.compToTanks, 0.006, '#50b4dc');
+  }
+  if (state.compressorOn && spawnTimer % 20 === 0) {
+    createParticle(pipePaths.tankToPrimary, 0.008, '#4090b0');
+    createParticle(pipePaths.tankToSecondary, 0.008, '#4090b0');
+  }
+  if (state.brakesApplied && spawnTimer % 10 === 0) {
+    createParticle(pipePaths.priToFront, 0.01, '#dc8050');
+    createParticle(pipePaths.secToRear, 0.01, '#dc8050');
+  }
+  if (!state.parkingBrakeSet && spawnTimer % 15 === 0) {
+    createParticle(pipePaths.parkToSpring, 0.007, '#50dc80');
+  }
+}
+
+// Main pressure simulation
+function updatePressure() {
+  const buildRate = 0.4;
+  const brakeDropRate = 0.6;
+
+  if (state.compressorOn) {
+    if (state.primaryPSI < state.targetPrimary) {
+      state.primaryPSI = Math.min(state.primaryPSI + buildRate, state.targetPrimary);
+    }
+    if (state.secondaryPSI < state.targetSecondary) {
+      state.secondaryPSI = Math.min(state.secondaryPSI + buildRate, state.targetSecondary);
+    }
+  }
+
+  if (state.brakesApplied) {
+    state.primaryPSI = Math.max(state.primaryPSI - brakeDropRate, state.targetPrimary);
+    state.secondaryPSI = Math.max(state.secondaryPSI - brakeDropRate, state.targetSecondary);
+  }
+
+  // Governor logic
+  if (state.primaryPSI >= state.governorCutout && state.secondaryPSI >= state.governorCutout) {
+    state.compressorOn = false;
+  }
+  if (state.primaryPSI <= state.governorCutin || state.secondaryPSI <= state.governorCutin) {
+    state.compressorOn = true;
+  }
+}
+
+// Brake drum glow
+function updateDrums() {
+  const frontDrum = document.querySelector('#front-brakes circle');
+  const rearDrum = document.querySelector('#rear-brakes circle');
+  if (state.brakesApplied) {
+    frontDrum.setAttribute('stroke', '#806040');
+    rearDrum.setAttribute('stroke', '#806040');
+  } else {
+    frontDrum.setAttribute('stroke', '#2a3548');
+    rearDrum.setAttribute('stroke', '#2a3548');
+  }
+}
+
+// Spring brake visual
+function updateSpring() {
+  const spring = document.getElementById('spring');
+  if (state.parkingBrakeSet) {
+    spring.setAttribute('stroke', '#8a7a30');
+    spring.setAttribute('d', 'M 790,545 L 794,549 L 798,541 L 802,549 L 806,541 L 810,549 L 814,541 L 818,549 L 820,545');
+  } else {
+    spring.setAttribute('stroke', '#2a4040');
+    spring.setAttribute('d', 'M 785,545 L 790,549 L 795,541 L 800,549 L 805,541 L 810,549 L 815,541 L 820,549 L 825,545');
+  }
+}
+
+// Parking brake knob color
+function updateParkingKnob() {
+  const knob = document.querySelector('#parking-valve polygon');
+  if (state.parkingBrakeSet) {
+    knob.setAttribute('stroke', '#8a7a30');
+    knob.setAttribute('fill', '#2a2510');
+  } else {
+    knob.setAttribute('stroke', '#3a5a3a');
+    knob.setAttribute('fill', '#102010');
+  }
+}
+
+// ========== ANIMATION CYCLE ==========
+// Phase sequence:
+// 1. Build pressure from 0 to cutout (125 psi)
+// 2. Governor cuts out, hold
+// 3. Release parking brake (air to spring brakes)
+// 4. Apply service brakes (pressure drops)
+// 5. Release brakes, pressure rebuilds
+// 6. Set parking brake
+// 7. Brief hold, then restart
+
+let cycleTime = 0;
+const PHASES = {
+  BUILDING: { start: 0, end: 180 },
+  CUTOUT_HOLD: { start: 180, end: 220 },
+  PARK_RELEASE: { start: 220, end: 270 },
+  BRAKE_APPLY: { start: 270, end: 340 },
+  BRAKE_RELEASE: { start: 340, end: 420 },
+  PARK_SET: { start: 420, end: 470 },
+  RESET_PAUSE: { start: 470, end: 520 }
+};
+const CYCLE_LENGTH = 520;
+
+function runCycle() {
+  cycleTime = (cycleTime + 1) % CYCLE_LENGTH;
+  const t = cycleTime;
+
+  if (t >= PHASES.BUILDING.start && t < PHASES.BUILDING.end) {
+    // Build from 0 to cutout
+    if (t === PHASES.BUILDING.start) {
+      showPhase('Building Air Pressure');
+      state.compressorOn = true;
+      state.brakesApplied = false;
+      state.parkingBrakeSet = true;
+    }
+    state.targetPrimary = 130;
+    state.targetSecondary = 130;
+  }
+  else if (t >= PHASES.CUTOUT_HOLD.start && t < PHASES.CUTOUT_HOLD.end) {
+    if (t === PHASES.CUTOUT_HOLD.start) {
+      showPhase('Governor Cuts Out');
+    }
+    // Governor should have cut out at 125
+  }
+  else if (t >= PHASES.PARK_RELEASE.start && t < PHASES.PARK_RELEASE.end) {
+    if (t === PHASES.PARK_RELEASE.start) {
+      showPhase('Releasing Parking Brake');
+      state.parkingBrakeSet = false;
+    }
+  }
+  else if (t >= PHASES.BRAKE_APPLY.start && t < PHASES.BRAKE_APPLY.end) {
+    if (t === PHASES.BRAKE_APPLY.start) {
+      showPhase('Service Brakes Applied');
+      state.brakesApplied = true;
+      state.targetPrimary = 85;
+      state.targetSecondary = 85;
+    }
+  }
+  else if (t >= PHASES.BRAKE_RELEASE.start && t < PHASES.BRAKE_RELEASE.end) {
+    if (t === PHASES.BRAKE_RELEASE.start) {
+      showPhase('Brakes Released — Pressure Rebuilding');
+      state.brakesApplied = false;
+      state.compressorOn = true;
+      state.targetPrimary = 130;
+      state.targetSecondary = 130;
+    }
+  }
+  else if (t >= PHASES.PARK_SET.start && t < PHASES.PARK_SET.end) {
+    if (t === PHASES.PARK_SET.start) {
+      showPhase('Setting Parking Brake');
+      state.parkingBrakeSet = true;
+    }
+  }
+  else if (t >= PHASES.RESET_PAUSE.start && t < PHASES.RESET_PAUSE.end) {
+    if (t === PHASES.RESET_PAUSE.start) {
+      hidePhase();
+      // Drain pressure for restart
+      state.compressorOn = false;
+    }
+    // Drain
+    state.primaryPSI = Math.max(state.primaryPSI - 1.2, 0);
+    state.secondaryPSI = Math.max(state.secondaryPSI - 1.2, 0);
+    state.targetPrimary = 0;
+    state.targetSecondary = 0;
+  }
+}
+
+// Main loop
+function tick() {
+  runCycle();
+  updatePressure();
+  updateGauges();
+  updateGovernor();
+  animatePistons();
+  spawnFlowParticles();
+  updateParticles();
+  updateDrums();
+  updateSpring();
+  updateParkingKnob();
+  requestAnimationFrame(tick);
+}
+
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

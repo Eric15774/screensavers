@@ -80,7 +80,7 @@ The pages are built to run all day. The live pages reload themselves every few h
 - **Diesel numbers:** Temperatures and pressures on the diesel page are approximate values from a simple model of a turbocharged truck engine.
 - **Star distances:** Distances to far-off stars like Betelgeuse, Polaris and Deneb are uncertain, and the cards give the range astronomers report.
 - **Blue Marble:** NOAA posts a new GOES-19 picture every 10 minutes. The satellite sits over the equator almost straight south of Philadelphia, so Pennsylvania is near the top edge of the disk. At night the GeoColor images show city lights and clouds in blue-gray.
-- **What's Alive:** Sightings come from the public. The page shows only research grade ones, which other iNaturalist users have looked at and agreed on, so a sighting usually appears a day or two after it was posted. It skips sightings marked as dead, but one that nobody marked could still show up. Each photo belongs to the person credited on screen.
+- **What's Alive:** Sightings come from the public. The page shows only research grade ones, which other iNaturalist users have looked at and agreed on, so a sighting can take from a few hours to a couple of days to appear. It skips sightings marked as dead, but one that nobody marked could still show up. Each photo belongs to the person credited on screen.
 - **Grid frequency:** The data is for Great Britain, which runs at 50 Hz. The U.S. grid runs at 60 Hz and works the same way. If the feed cannot be reached, the waves dim and the caption says it is waiting.
 - **Whisper Radio:** The page asks wspr.live for new reports every 2 minutes, well under that site's limit, so a whole school sharing one connection is fine.
 

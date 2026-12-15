@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blue Marble Live</title>
+<style>
+html,body{margin:0;height:100%;background:#050913;overflow:hidden;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#cap{position:fixed;left:2.4vw;bottom:2.2vh;color:#c9d6ee;opacity:.6;line-height:1.35;pointer-events:none;max-width:52vw}
+#cap b{display:block;font-weight:600;font-size:clamp(14px,1.25vw,22px);letter-spacing:.02em}
+#cap span{display:block;font-size:clamp(11px,.9vw,16px);color:#93a0bf;transition:opacity 1.6s}
+#credit{position:fixed;right:2.4vw;bottom:2.2vh;color:#93a0bf;opacity:.45;font-size:clamp(10px,.7vw,13px);text-align:right;line-height:1.4;pointer-events:none}
+#demo{position:fixed;top:2vh;left:50%;transform:translateX(-50%);color:#ffc857;opacity:.7;font-size:clamp(11px,.85vw,15px);display:none;text-align:center}
+#fade{position:fixed;inset:0;background:#050913;opacity:1;transition:opacity 3s ease;pointer-events:none}
+#fade.clear{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cap"><b id="t1">Earth right now</b><span id="t2">Waiting for the newest picture from GOES-19…</span></div>
+<div id="credit">Images: GOES-19 GeoColor<br>NOAA/NESDIS/STAR and CIRA</div>
+<div id="demo">Preview with one saved picture from today. The real page loads the newest picture every 10 minutes.</div>
+<div id="fade"></div>
+<script>
+// Blue Marble Live: the whole Earth as GOES-19 sees it, from 22,236 miles up.
+// GOES-19 (GOES-East) sits over the equator at 75.2° W, nearly due south of Pennsylvania,
+// and photographs the full disk every 10 minutes. Pictures appear on NOAA's site about 20 to 30 minutes later.
+// The page shows the newest picture, drifts slowly between views (one is Pennsylvania),
+// and every few minutes plays the last 24 hours as a short time-lapse.
+// Images are plain <img> loads from NOAA's public CDN: no key, no CORS needed.
+// Space or click: play the time-lapse now. F: full screen.
+{
+const DEMO = false;
+const DEMO_IMG = '';            // filled in only for the preview copy
+const DEMO_T = Date.UTC(2026, 11, 15, 16, 20);
+const BASE = 'https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/';
+const SLOT = 10*60e3, HOUR = 3600e3;
+const BIG = 1808, SMALL = 678;
+const DISK_R = 0.4975;          // disk radius as a share of image width
+const CUT_V = 0.974;            // NOAA's caption bar starts here; nothing below is drawn
+const LAPSE_EVERY = 6*60e3, LAPSE_FRAMES = 24, LAPSE_STEP = 0.55;
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const t1 = document.getElementById('t1'), t2 = document.getElementById('t2');
+let W = 0, H = 0, DPR = 1, stars = [];
+
+function size(){
+  DPR = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+  stars = [];
+  const n = Math.round(W*H/5200);
+  for (let i = 0; i < n; i++) stars.push({x: Math.random()*W, y: Math.random()*H, r: Math.random()*1.1 + .2, p: Math.random()*6.28, s: .2 + Math.random()*.8});
+}
+
+// ---------- image names ----------
+function stamp(t){
+  const d = new Date(t), y = d.getUTCFullYear();
+  const doy = Math.floor((Date.UTC(y, d.getUTCMonth(), d.getUTCDate()) - Date.UTC(y, 0, 1))/864e5) + 1;
+  return '' + y + String(doy).padStart(3,'0') + String(d.getUTCHours()).padStart(2,'0') + String(d.getUTCMinutes()).padStart(2,'0');
+}
+const url = (t, px) => `${BASE}${stamp(t)}_GOES19-ABI-FD-GEOCOLOR-${px}x${px}.jpg`;
+function loadImg(src){
+  return new Promise((res, rej) => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = () => rej(new Error('load')); i.src = src; });
+}
+
+// ---------- the live picture ----------
+let cur = null, curT = 0, prev = null, swapAt = 0, lastTry = 0;
+const SWAP_MS = 3000;
+async function findNewest(){
+  lastTry = Date.now();
+  const top = Math.floor((Date.now() - 15*60e3)/SLOT)*SLOT;
+  for (let t = top; t > Math.max(curT, top - 18*SLOT); t -= SLOT){
+    try {
+      const img = await loadImg(url(t, BIG));
+      if (t > curT){ prev = cur; cur = img; curT = t; swapAt = performance.now(); }
+      return true;
+    } catch(e){}
+  }
+  return false;
+}
+async function watch(){
+  if (DEMO) return;
+  await findNewest();
+  setTimeout(watch, cur ? 5*60e3 : 3*60e3);
+}
+
+// ---------- the 24-hour time-lapse ----------
+const frames = new Map();   // time -> Image (678 px)
+let framesBusy = false;
+async function fillFrames(){
+  if (DEMO || framesBusy || !curT) return;
+  framesBusy = true;
+  const end = Math.floor(curT/HOUR)*HOUR;
+  for (const t of [...frames.keys()]) if (t < end - (LAPSE_FRAMES-1)*HOUR) frames.delete(t);
+  for (let i = 0; i < LAPSE_FRAMES; i++){
+    const t = end - i*HOUR;
+    if (frames.has(t)) continue;
+    try { frames.set(t, await loadImg(url(t, SMALL))); }
+    catch(e){ frames.set(t, null); }       // missing hour: skipped in playback, tried again next refill
+  }
+  for (const [t, v] of frames) if (!v) frames.delete(t);
+  framesBusy = false;
+}
+setInterval(fillFrames, 20*60e3);
+
+let lapse = null;          // {start, list}
+let nextLapse = performance.now() + 2.5*60e3;
+function startLapse(){
+  const list = [...frames.entries()].sort((a,b) => a[0]-b[0]);
+  if (list.length < 12) return false;
+  lapse = {start: performance.now(), list};
+  return true;
+}
+
+// ---------- where things are on the disk ----------
+// GOES images use the satellite's scan angles; this turns latitude/longitude into a spot on the picture.
+function lonLatToUV(lon, lat){
+  const R = 6378.137, Hs = 42164.16, lon0 = -75.2, k = Math.PI/180;
+  const x = R*Math.cos(lat*k)*Math.cos((lon-lon0)*k), y = R*Math.cos(lat*k)*Math.sin((lon-lon0)*k), z = R*Math.sin(lat*k);
+  const a = Math.atan2(y, Hs - x), b = Math.atan2(z, Math.hypot(Hs - x, y));
+  const half = Math.asin(R/Hs)/(2*DISK_R);   // angle at the image edge
+  return {u: .5 + a/(2*half), v: .5 - b/(2*half)};
+}
+const PA = lonLatToUV(-77.6, 40.95);
+
+// ---------- camera ----------
+const VIEWS = [
+  {u:.5, v:.5, z:1, d:45, name:'whole'},
+  {u:PA.u, v:PA.v + .085, z:2.5, d:50, name:'pa'},
+  {u:.5, v:.5, z:1, d:30, name:'whole', lapse:true},
+  {u:.63, v:.56, z:1.75, d:40, name:'south america'},
+  {u:.5, v:.5, z:1.04, d:35, name:'whole'},
+  {u:.27, v:.42, z:1.7, d:40, name:'pacific'},
+  {u:.82, v:.36, z:1.75, d:40, name:'africa'},
+];
+const MOVE_S = 14;
+let vi = 0, viStart = 0;
+const cam = {u:.5, v:.5, z:1}, from = {u:.5, v:.5, z:1};
+const ease = x => x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2;
+function nextView(now){
+  Object.assign(from, cam);
+  vi = (vi + 1) % VIEWS.length; viStart = now;
+}
+
+// ---------- captions ----------
+const FACTS = [
+  'GOES-19 hangs 22,236 miles above the equator, almost straight south of Pennsylvania.',
+  'It circles Earth once a day, exactly as fast as Earth turns, so it always sees this same side.',
+  'A new picture of the whole planet arrives every 10 minutes.',
+  'By day the colors are real. At night the satellite sees in infrared and adds the lights of cities.',
+  'In December the North Pole leans away from the Sun, so the top of the planet stays dark all day.',
+  'Storms north of the equator spin counterclockwise. South of the equator they spin clockwise.',
+  'The camera sees 16 colors of light. Most of them are invisible to our eyes.',
+  'That thin glow around the edge is the whole atmosphere, seen from the side.',
+];
+let factI = 0, showFact = false, lastCapSwap = 0;
+const tf = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digit'});
+const df = new Intl.DateTimeFormat(undefined, {weekday:'long', hour:'numeric'});
+function when(t){
+  const d = new Date(t), now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  return (same ? '' : d.toDateString() === y.toDateString() ? 'yesterday ' : d.toLocaleDateString() + ' ') + tf.format(d);
+}
+function setT2(s){
+  if (t2.textContent === s) return;
+  t2.style.opacity = 0;
+  setTimeout(() => { t2.textContent = s; t2.style.opacity = 1; }, 900);
+}
+function captions(now){
+  if (lapse){ t1.textContent = 'The last 24 hours'; return; }
+  t1.textContent = VIEWS[vi].name === 'pa' && now - viStart > MOVE_S*1000 ? 'Pennsylvania, from space' : 'Earth right now';
+  if (now - lastCapSwap > 22000){ lastCapSwap = now; showFact = !showFact; if (showFact) factI = (factI + 1) % FACTS.length; }
+  let s;
+  if (!cur) s = 'Waiting for the newest picture from GOES-19…';
+  else if (showFact) s = FACTS[factI];
+  else if (VIEWS[vi].name === 'pa' && now - viStart > MOVE_S*1000) s = 'We are inside the little ring near the top of the planet.';
+  else if (!DEMO && Date.now() - curT > 100*60e3) s = `The newest picture is from ${when(curT)}. Waiting for the next one.`;
+  else s = `Photographed by GOES-19 at ${when(curT)}`;
+  setT2(s);
+}
+
+// ---------- drawing ----------
+function drawStars(now){
+  for (const s of stars){
+    const a = .25 + .35*s.s*(.6 + .4*Math.sin(now/1000*s.s*.7 + s.p));
+    ctx.fillStyle = `rgba(210,222,255,${a.toFixed(3)})`;
+    ctx.fillRect(s.x, s.y, s.r, s.r);
+  }
+}
+function drawDisk(img, alpha, S, ox, oy){
+  if (!img || alpha <= 0) return;
+  const cx = ox + S*.5, cy = oy + S*.5, r = S*DISK_R;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.2832); ctx.clip();
+  ctx.beginPath(); ctx.rect(ox - 2, oy - 2, S + 4, S*CUT_V + 2); ctx.clip();
+  ctx.drawImage(img, ox, oy, S, S);
+  ctx.restore();
+}
+function frame(){
+  const now = performance.now();
+  // camera
+  const V = VIEWS[vi];
+  let k = Math.min(1, (now - viStart)/(MOVE_S*1000)); k = ease(k);
+  const drift = 1 + .035*Math.min(1, Math.max(0, (now - viStart)/1000 - MOVE_S)/V.d);
+  cam.u = from.u + (V.u - from.u)*k; cam.v = from.v + (V.v - from.v)*k;
+  cam.z = (from.z + (V.z - from.z)*k)*(V.z > 1.2 ? drift : 1);
+  const lapseLen = lapse ? (lapse.list.length + 2.5)*LAPSE_STEP*1000 + 4000 : 0;
+  const holdMs = (MOVE_S + V.d)*1000;
+  if (V.lapse && !lapse && now - viStart > MOVE_S*1000 + 2000 && now > nextLapse){
+    if (startLapse()) nextLapse = now + LAPSE_EVERY; else nextLapse = now + 60e3;
+  }
+  if (lapse && now - lapse.start > lapseLen){ lapse = null; viStart = now - MOVE_S*1000; }
+  if (!lapse && now - viStart > holdMs) nextView(now);
+
+  const D = Math.min(H*.92, W*.92), S = D/(2*DISK_R)*cam.z;
+  const ox = W/2 - cam.u*S, oy = H/2 - cam.v*S;
+  const cx = ox + S*.5, cy = oy + S*.5, r = S*DISK_R;
+
+  ctx.fillStyle = '#050913'; ctx.fillRect(0, 0, W, H);
+  drawStars(now);
+
+  // atmosphere glow behind the disk
+  const g = ctx.createRadialGradient(cx, cy, r*.96, cx, cy, r*1.09);
+  g.addColorStop(0, 'rgba(90,150,255,.42)'); g.addColorStop(.35, 'rgba(70,120,230,.16)'); g.addColorStop(1, 'rgba(40,80,200,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r*1.09, 0, 6.2832); ctx.fill();
+  // dark disk so stars never show through
+  ctx.fillStyle = '#03060d'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.2832); ctx.fill();
+
+  // pictures
+  let lapseA = 0;
+  if (lapse){
+    const el = (now - lapse.start)/1000, n = lapse.list.length;
+    lapseA = Math.min(1, el/1.5, Math.max(0, (lapseLen/1000 - el)/1.5));
+    const p = Math.max(0, el - 1.5)/LAPSE_STEP, i = Math.min(n - 1, Math.floor(p)), f = Math.min(1, (p - i)*1.6);
+    if (lapseA < 1) drawDisk(cur, 1, S, ox, oy);
+    drawDisk(lapse.list[i][1], lapseA, S, ox, oy);
+    if (i + 1 < n) drawDisk(lapse.list[i+1][1], lapseA*f, S, ox, oy);
+    setT2(df.format(new Date(lapse.list[Math.min(n - 1, i + (f > .5 ? 1 : 0))][0])));
+  } else {
+    const a = Math.min(1, (now - swapAt)/SWAP_MS);
+    if (a < 1 && prev) drawDisk(prev, 1, S, ox, oy);
+    drawDisk(cur, prev ? a : Math.min(1, (now - swapAt)/1500), S, ox, oy);
+  }
+
+  // soft edge at the bottom where NOAA's caption bar was cut away
+  const yb = oy + S*CUT_V;
+  if (yb < H && cur){
+    const gb = ctx.createLinearGradient(0, yb - S*.035, 0, yb);
+    gb.addColorStop(0, 'rgba(5,9,19,0)'); gb.addColorStop(1, 'rgba(5,9,19,1)');
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r + 1, 0, 6.2832); ctx.clip();
+    ctx.fillStyle = gb; ctx.fillRect(ox, yb - S*.035, S, S*.035 + 1);
+    ctx.fillStyle = '#050913'; ctx.fillRect(ox, yb, S, S);
+    ctx.restore();
+  }
+
+  // Pennsylvania ring
+  const paIn = V.name === 'pa' ? Math.min(1, Math.max(0, (now - viStart)/1000 - MOVE_S + 1)/3) : 0;
+  const paOut = paIn > 0 && now - viStart > holdMs - 4000 ? Math.max(0, (holdMs - (now - viStart))/4000) : 1;
+  const pa = paIn*paOut*(lapse ? 0 : 1);
+  if (pa > 0 && cur){
+    const px = ox + PA.u*S, py = oy + PA.v*S, rr = S*.0105;
+    ctx.strokeStyle = `rgba(255,200,87,${(.85*pa).toFixed(3)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, rr*(1 + .06*Math.sin(now/700)), 0, 6.2832); ctx.stroke();
+    ctx.fillStyle = `rgba(255,214,130,${(.9*pa).toFixed(3)})`;
+    ctx.font = `600 ${Math.round(Math.max(14, H*.024))}px "Segoe UI",system-ui,sans-serif`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Pennsylvania', px + rr*1.35, py);
+  }
+
+  captions(now);
+  requestAnimationFrame(frame);
+}
+
+// ---------- start ----------
+addEventListener('resize', size);
+size();
+viStart = performance.now(); lastCapSwap = performance.now();
+if (DEMO){
+  document.getElementById('demo').style.display = 'block';
+  loadImg(DEMO_IMG).then(img => { cur = img; curT = DEMO_T; swapAt = performance.now(); });
+} else {
+  watch().then(fillFrames);
+}
+function lapseNow(){ if (!lapse && cur){ Object.assign(from, cam); vi = 2; viStart = performance.now() - (MOVE_S - 4)*1000; nextLapse = 0; } }
+document.addEventListener('keydown', e => {
+  if (e.key === 'f' || e.key === 'F'){ if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); }
+  if (e.key === ' '){ e.preventDefault(); lapseNow(); }
+});
+document.addEventListener('click', lapseNow);
+let idleT; function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3000); }
+addEventListener('mousemove', wake); wake();
+requestAnimationFrame(frame);
+setTimeout(() => document.getElementById('fade').classList.add('clear'), 300);
+setTimeout(() => location.reload(), 12*3600e3);
+}
+</script>
+</body>
+</html>

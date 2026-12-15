@@ -21,6 +21,8 @@ Each page is a full-screen science display that runs on its own. Every few secon
 | **Wind Over Pennsylvania** | A calm, wordless view of the wind across Pennsylvania right now. Thousands of glowing trails drift with the live wind, colored from calm blue to gusty gold. The values update every 3 hours and blend hour to hour, so the flow shifts slowly through the day. Only a small caption gives the average speed and direction. | [Open](https://eric15774.github.io/screensavers/wind/) |
 | **Rivers Flowing** | About 300 live USGS stream gauges across Pennsylvania, each a softly pulsing dot. Size shows how much water is passing, and color compares today's flow with the median for this date in past years (amber is low, green is normal, blue is high). Water drifts down the major rivers, faster where they run high. Every 14 seconds one gauge gets a quiet label with its name and flow. | [Open](https://eric15774.github.io/screensavers/rivers/) |
 | **The Living Sun** | NASA Solar Dynamics Observatory movies of the last 48 hours on the Sun, played slowly and crossfading through ten views, from visible-light sunspots to million-degree coronal loops. A one-line caption gives the wavelength and temperature, and a tiny dot shows Earth to scale. | [Open](https://eric15774.github.io/screensavers/living-sun/) |
+| **Blue Marble Live** | The newest full-disk picture of Earth from the GOES-19 weather satellite, which NOAA posts every 10 minutes. The view drifts slowly, zooms in on Pennsylvania, and visits South America, the Pacific and Africa. Every few minutes it plays the last 24 hours as a time-lapse, so students can watch day and night sweep across the planet. Space or a click plays the time-lapse. | [Open](https://eric15774.github.io/screensavers/blue-marble/) |
+| **What's Alive in Pennsylvania** | The newest wild plant, animal and fungus sightings people share on iNaturalist across the state. Each photo fills the screen for about 16 seconds with its common and scientific name, the nearest town, how long ago it was seen, and the photographer's credit. A small map shows where. New sightings move to the front of the line, and the page checks for them every 3 minutes. | [Open](https://eric15774.github.io/screensavers/whats-alive/) |
 | **Constellations** | A star map that tours the 88 constellations. | [Open](https://eric15774.github.io/screensavers/constellations/) |
 
 ### Physics and chemistry
@@ -39,6 +41,8 @@ Each page is a full-screen science display that runs on its own. Every few secon
 | **Simple Machines** | Animations of the three classes of levers, the wheel and axle, a block and tackle, a ramp, a wedge, a screw jack and a gear train. Each one shows the mechanical advantage formula with a worked example and where students see it in everyday life. | [Open](https://eric15774.github.io/screensavers/simple-machines/) |
 | **How a Diesel Engine Works** | One cylinder of a turbocharged truck diesel running through intake, compression, power and exhaust, with live crank angle, approximate gas temperature and pressure. Cards cover compression ignition, the turbocharger, engine brakes, air brakes, efficiency and DPF/DEF, with CDL tips. | [Open](https://eric15774.github.io/screensavers/diesel-engine/) |
 | **Where Our Units Came From** | 24 everyday and odd units, from the inch and the furlong to horsepower, psi, the BTU and the decibel. Each one gives its origin, its exact modern definition and where you will run into it. Pairs well with the SI Units screensaver. | [Open](https://eric15774.github.io/screensavers/units-history/) |
+| **The Grid's Heartbeat** | Great Britain's power grid frequency, live from the grid operator's data every 15 seconds. When demand runs ahead of supply the frequency sags below 50 Hz, and when supply runs ahead it rises. Three-phase AC waves, drawn as if under a 50 Hz strobe light, creep forward when the grid runs fast and slip back when it runs slow, and captions explain what each change means. | [Open](https://eric15774.github.io/screensavers/grid-frequency/) |
+| **Whisper Radio** | WSPR (Weak Signal Propagation Reporter) amateur radio beacons around the world, sending a few watts or less. Each report of one station hearing another is drawn as a glowing great-circle arc, colored by band, on a world map with night shaded. It plays about 8 minutes behind real time and shows how many stations were heard and the longest path. | [Open](https://eric15774.github.io/screensavers/wspr/) |
 
 ### Math and patterns
 
@@ -75,6 +79,10 @@ The pages are built to run all day. The live pages reload themselves every few h
 - **Scale:** The solar system orbits are drawn closer together than they really are so all eight planets fit. The page says so on screen.
 - **Diesel numbers:** Temperatures and pressures on the diesel page are approximate values from a simple model of a turbocharged truck engine.
 - **Star distances:** Distances to far-off stars like Betelgeuse, Polaris and Deneb are uncertain, and the cards give the range astronomers report.
+- **Blue Marble:** NOAA posts a new GOES-19 picture every 10 minutes. The satellite sits over the equator almost straight south of Philadelphia, so Pennsylvania is near the top edge of the disk. At night the GeoColor images show city lights and clouds in blue-gray.
+- **What's Alive:** Sightings come from the public and are not checked by the page. It skips sightings marked as dead, but one that nobody marked could still show up. Each photo belongs to the person credited on screen.
+- **Grid frequency:** The data is for Great Britain, which runs at 50 Hz. The U.S. grid runs at 60 Hz and works the same way. If the feed cannot be reached, the waves dim and the caption says it is waiting.
+- **Whisper Radio:** The page asks wspr.live for new reports every 2 minutes, well under that site's limit, so a whole school sharing one connection is fine.
 
 ## Data sources
 
@@ -83,6 +91,10 @@ The pages are built to run all day. The live pages reload themselves every few h
 - The Sun: [NASA Solar Dynamics Observatory](https://sdo.gsfc.nasa.gov/data/) latest 48-hour movies (AIA and HMI)
 - Pennsylvania maps: state lines from [us-atlas](https://github.com/topojson/us-atlas) (U.S. Census Bureau), rivers from [Natural Earth](https://www.naturalearthdata.com/) 1:10m
 
+- Earth pictures: [NOAA GOES-19](https://www.star.nesdis.noaa.gov/GOES/) full-disk GeoColor images from NOAA/NESDIS/STAR and CIRA
+- Wildlife sightings: [iNaturalist](https://www.inaturalist.org/) observations API (free, no key); photos are licensed by the people who took them
+- Grid frequency: [Elexon BMRS](https://bmrs.elexon.co.uk/) system frequency API (free, no key)
+- Radio spots: [WSPRnet](https://www.wsprnet.org/) reports via the [wspr.live](https://wspr.live/) database
 - Earthquakes: [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/earthquakes/feed/) live GeoJSON feed
 - Plate boundaries: Peter Bird (2003), *An updated digital model of plate boundaries*, via [fraxen/tectonicplates](https://github.com/fraxen/tectonicplates)
 - World map: [Natural Earth](https://www.naturalearthdata.com/) 1:110m land
@@ -117,6 +129,10 @@ periodic-table/     Periodic Table
 nuclides/           Chart of the Nuclides
 element-hourglass/  The Element Hourglass
 si-units/           SI Units and Prefixes
+blue-marble/        Blue Marble Live
+whats-alive/        What's Alive in Pennsylvania
+grid-frequency/     The Grid's Heartbeat
+wspr/               Whisper Radio
 ```
 
 To add a new screensaver, make a new folder with an `index.html` in it, then add a card for it on the home page and a row in the tables above.

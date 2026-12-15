@@ -30,11 +30,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 <div id="cap" class="out"><b id="name"></b><span id="sci"><em id="tag"></em><i id="latin"></i></span><span id="where"></span><span id="photo"></span></div>
 <div id="side"><div id="today"></div><div id="credit">Sightings shared by people on iNaturalist<br>Photos belong to the people credited</div></div>
 <div id="wait">Looking for the newest nature sightings in Pennsylvania…</div>
-<div id="demo">Preview with 12 saved sightings from today. The real page checks for new ones every 3 minutes.</div>
+<div id="demo">Preview with a few saved research grade sightings from today. The real page checks for new ones every 3 minutes.</div>
 <div id="fade"></div>
 <script>
-// What's Alive in Pennsylvania: the newest plants, animals and fungi that people across the state
+// What's Alive in Pennsylvania: recent plants, animals and fungi that people across the state
 // have photographed and shared on iNaturalist, one at a time, with who took each photo.
+// Research grade only: at least two people agree on the identification, so every photo has had
+// more eyes on it. That takes a day or two, so the page shows sightings from the past week, the
+// ones that most recently reached research grade first.
 // Only photos the owner shared under a Creative Commons license are used, and each one shows its credit line.
 // Leaves out people, captive or cultivated things, and sightings marked as dead.
 // Data: iNaturalist API v2 (no key). Checked every 3 minutes; the count of today's sightings every 15 minutes.
@@ -48,7 +51,8 @@ const API = 'https://api.inaturalist.org/v2/observations';
 const PLACE = 42;                // Pennsylvania
 const FIELDS = 'id,uri,observed_on,time_observed_at,created_at,place_guess,obscured,location,taxon.name,taxon.preferred_common_name,taxon.iconic_taxon_name,taxon.rank,photos.id,photos.url,photos.attribution,annotations.controlled_attribute_id,annotations.controlled_value_id';
 const POLL_MS = 3*60e3, COUNT_MS = 15*60e3, SLIDE_MS = 16e3, KEEP = 60;
-const CACHE = 'whatsalive-v1';
+const CACHE = 'whatsalive-v2';   // v2: research grade only, so older cached sightings are dropped
+const DAYS = 7;                  // only sightings from the past week
 const PA = [[-80.521,41.978],[-80.348,42.03],[-80.187,42.094],[-80.155,42.114],[-80.119,42.166],[-80.072,42.169],[-80.061,42.145],[-79.932,42.206],[-79.763,42.27],[-79.763,42],[-79.76,41.998],[-75.359,41.999],[-75.309,41.949],[-75.291,41.952],[-75.262,41.866],[-75.209,41.87],[-75.112,41.84],[-75.076,41.798],[-75.104,41.771],[-75.054,41.753],[-75.047,41.616],[-75.076,41.606],[-74.986,41.509],[-74.982,41.48],[-74.943,41.484],[-74.889,41.456],[-74.896,41.44],[-74.807,41.443],[-74.796,41.424],[-74.738,41.431],[-74.742,41.405],[-74.695,41.358],[-74.753,41.346],[-74.832,41.287],[-74.882,41.181],[-74.921,41.139],[-74.982,41.109],[-74.968,41.088],[-75.026,41.04],[-75.09,41.015],[-75.137,40.974],[-75.051,40.871],[-75.133,40.773],[-75.173,40.778],[-75.205,40.692],[-75.176,40.673],[-75.201,40.647],[-75.194,40.576],[-75.162,40.564],[-75.101,40.568],[-75.065,40.536],[-75.072,40.455],[-75.058,40.416],[-74.968,40.4],[-74.943,40.341],[-74.868,40.295],[-74.842,40.25],[-74.771,40.215],[-74.72,40.154],[-74.781,40.121],[-74.817,40.127],[-74.86,40.084],[-74.925,40.071],[-75.047,40.009],[-75.072,39.981],[-75.13,39.959],[-75.13,39.9],[-75.219,39.861],[-75.356,39.84],[-75.417,39.802],[-75.499,39.834],[-75.578,39.839],[-75.664,39.822],[-75.718,39.792],[-75.79,39.722],[-80.521,39.721],[-80.521,41.978]];
 const GROUPS = {
   Aves: ['Bird', '#8cc0ff'], Mammalia: ['Mammal', '#ffa877'], Plantae: ['Plant', '#86db86'], Fungi: ['Fungus', '#e8bd78'],
@@ -86,12 +90,15 @@ function trim(o){
 }
 function add(results){
   let added = 0;
-  for (const r of results){
-    if (!keep(r) || obs.has(r.id)) continue;
-    obs.set(r.id, trim(r)); added++;
+  const t = now();
+  results.forEach((r, i) => {
+    if (!keep(r) || obs.has(r.id)) return;
+    const o = trim(r); o.got = t - i;      // results come newest research grade first
+    obs.set(r.id, o); added++;
     if (!firstLoad) fresh.push(r.id);
-  }
-  const list = [...obs.values()].sort((a, b) => b.created - a.created);
+  });
+  // keep the sightings that reached research grade most recently, and let go of ones older than about a week
+  const list = [...obs.values()].filter(o => t - o.seen < (DAYS + 2)*864e5).sort((a, b) => (b.got || 0) - (a.got || 0));
   obs = new Map(list.slice(0, KEEP).map(o => [o.id, o]));
   fresh = fresh.filter(id => obs.has(id));
   const was = order[pos - 1];
@@ -109,7 +116,8 @@ async function poll(){
     let j;
     if (DEMO) j = DEMO_DATA;
     else {
-      const q = `place_id=${PLACE}&photos=true&photo_licensed=true&captive=false&identified=true&without_taxon_id=43584&order_by=created_at&order=desc&per_page=30&fields=${FIELDS}`;
+      const d1 = isoDay(new Date(Date.now() - DAYS*864e5));
+      const q = `place_id=${PLACE}&photos=true&photo_licensed=true&captive=false&quality_grade=research&without_taxon_id=43584&d1=${d1}&order_by=updated_at&order=desc&per_page=30&fields=${FIELDS}`;
       const r = await fetch(`${API}?${q}`, {cache: 'no-store'});
       if (!r.ok) throw new Error(r.status);
       j = await r.json();
@@ -122,10 +130,11 @@ async function poll(){
   if (!DEMO) setTimeout(poll, wait);
 }
 let fails = 0;
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 async function countToday(){
   if (DEMO) return;
   try {
-    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const day = isoDay(new Date());
     const r = await fetch(`${API}?place_id=${PLACE}&created_on=${day}&per_page=0`, {cache: 'no-store'});
     if (r.ok){ const j = await r.json(); if (typeof j.total_results === 'number') todayCount = j.total_results; }
   } catch(e){}

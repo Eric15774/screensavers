@@ -195,9 +195,11 @@ function status(f){
 }
 function caption(){
   t1.textContent = samples.length ? `Britain's power grid · ${shownF.toFixed(3)} Hz` : "Britain's power grid";
-  // between the regular swaps, update the status line at once when the data starts or stops arriving
-  const waiting = /^(Waiting|Loading)/.test(t2.textContent);
-  if (!showFact && waiting !== stale) t2.textContent = status(shownF);
+  // while the status line is showing, keep it in step with the number (fast, slow, balanced or waiting)
+  if (!showFact && t2.style.opacity !== '0'){
+    const s = status(shownF);
+    if (t2.textContent !== s) t2.textContent = s;
+  }
 }
 setInterval(() => {               // swap the second line between the live status and a fact
   t2.style.opacity = 0;

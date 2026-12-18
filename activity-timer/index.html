@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Activity Timer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #08090e;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #c8d4e0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.5vh;
+    z-index: 2;
+    width: 90vw;
+    max-width: 600px;
+  }
+
+  /* Label */
+  #timer-label {
+    font-size: clamp(14px, 2vw, 22px);
+    font-weight: 300;
+    color: #5a7a9a;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    min-height: 1.4em;
+    cursor: pointer;
+    text-align: center;
+    padding: 4px 12px;
+    border-radius: 6px;
+    transition: background 0.2s;
+  }
+  #timer-label:hover { background: rgba(255,255,255,0.03); }
+
+  /* Label edit mode */
+  #label-input {
+    font-size: clamp(14px, 2vw, 22px);
+    font-weight: 300;
+    color: #70b8ff;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    background: #12151c;
+    border: 1px solid #1e2530;
+    border-radius: 6px;
+    padding: 4px 12px;
+    text-align: center;
+    font-family: inherit;
+    outline: none;
+    display: none;
+    width: 80%;
+  }
+
+  /* Big countdown */
+  #display {
+    font-size: clamp(80px, 18vw, 220px);
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 4px;
+    line-height: 1;
+    transition: color 0.5s, filter 0.5s;
+    cursor: default;
+    user-select: none;
+  }
+  #display.idle { color: #2a3440; }
+  #display.running { color: #50c878; }
+  #display.paused { color: #e8a840; }
+  #display.urgent { color: #e05050; filter: drop-shadow(0 0 30px rgba(224,80,80,0.15)); }
+  #display.done { color: #e05050; }
+
+  /* Progress ring */
+  #ring-wrap {
+    position: relative;
+    width: clamp(200px, 30vw, 320px);
+    height: clamp(200px, 30vw, 320px);
+    display: none;
+  }
+  #ring-wrap svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  #ring-bg { fill: none; stroke: #12151c; stroke-width: 6; }
+  #ring-fg {
+    fill: none;
+    stroke: #50c878;
+    stroke-width: 6;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke 0.5s;
+  }
+  #ring-fg.urgent { stroke: #e05050; }
+  #ring-fg.paused { stroke: #e8a840; }
+  #ring-time {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: clamp(36px, 6vw, 60px);
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+  }
+
+  /* Status */
+  #status {
+    font-size: clamp(10px, 1.1vw, 13px);
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    min-height: 1.2em;
+  }
+  #status.running { color: #50c878; }
+  #status.paused { color: #e8a840; }
+  #status.urgent { color: #e05050; }
+  #status.done { color: #e05050; }
+
+  /* Preset buttons */
+  .presets {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .presets button {
+    background: #12151c;
+    border: 1px solid #1a1f2a;
+    color: #5a7a9a;
+    font-family: inherit;
+    font-size: clamp(12px, 1.3vw, 16px);
+    padding: 8px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .presets button:hover {
+    border-color: #70b8ff;
+    color: #70b8ff;
+  }
+  .presets button.active {
+    background: #1e2530;
+    border-color: #70b8ff;
+    color: #70b8ff;
+  }
+
+  /* Custom time input */
+  #custom-wrap {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  #custom-min {
+    width: 60px;
+    background: #12151c;
+    border: 1px solid #1a1f2a;
+    color: #70b8ff;
+    font-family: inherit;
+    font-size: clamp(14px, 1.4vw, 18px);
+    padding: 6px 10px;
+    border-radius: 6px;
+    text-align: center;
+    outline: none;
+  }
+  #custom-min:focus { border-color: #70b8ff; }
+  #custom-label { color: #3a4858; font-size: clamp(11px, 1.1vw, 14px); }
+
+  /* Control buttons */
+  .controls {
+    display: flex;
+    gap: 10px;
+  }
+  .controls button {
+    background: #12151c;
+    border: 1px solid #1a1f2a;
+    color: #70b8ff;
+    font-family: inherit;
+    font-size: clamp(13px, 1.4vw, 17px);
+    padding: 10px 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .controls button:hover {
+    border-color: #70b8ff;
+    background: #1a2030;
+  }
+  .controls button.start { border-color: #50c878; color: #50c878; }
+  .controls button.start:hover { background: rgba(80,200,120,0.08); }
+  .controls button.stop { border-color: #e05050; color: #e05050; }
+  .controls button.stop:hover { background: rgba(224,80,80,0.08); }
+
+  /* Done flash overlay */
+  #flash {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(224,80,80,0.08);
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #flash.on { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="flash"></div>
+
+<div id="container">
+  <div id="timer-label">Activity Timer</div>
+  <input id="label-input" type="text" maxlength="40" placeholder="Activity name">
+
+  <div id="display" class="idle">00:00</div>
+
+  <div id="status"></div>
+
+  <div class="presets" id="presets">
+    <button data-min="3">3 min</button>
+    <button data-min="5">5 min</button>
+    <button data-min="10" class="active">10 min</button>
+    <button data-min="15">15 min</button>
+    <button data-min="20">20 min</button>
+    <button data-min="30">30 min</button>
+    <div id="custom-wrap">
+      <input id="custom-min" type="number" min="1" max="180" placeholder="##">
+      <span id="custom-label">min</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="start" id="btn-start">Start</button>
+    <button id="btn-pause" style="display:none">Pause</button>
+    <button class="stop" id="btn-reset" style="display:none">Reset</button>
+  </div>
+</div>
+
+<script>
+// ---- State ----
+let totalSec = 600; // default 10 min
+let remainSec = 0;
+let running = false;
+let paused = false;
+let interval = null;
+let flashInterval = null;
+let doneAudio = null;
+
+// ---- DOM ----
+const display   = document.getElementById('display');
+const statusEl  = document.getElementById('status');
+const btnStart  = document.getElementById('btn-start');
+const btnPause  = document.getElementById('btn-pause');
+const btnReset  = document.getElementById('btn-reset');
+const customMin = document.getElementById('custom-min');
+const labelEl   = document.getElementById('timer-label');
+const labelIn   = document.getElementById('label-input');
+const flash     = document.getElementById('flash');
+
+// ---- Audio ----
+function createBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    return function playBeep() {
+      // Three ascending tones
+      [0, 300, 600].forEach(delay => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 660 + delay;
+        gain.gain.value = 0.15;
+        osc.start(ctx.currentTime + delay / 1000);
+        osc.stop(ctx.currentTime + delay / 1000 + 0.2);
+      });
+    };
+  } catch(e) { return function(){}; }
+}
+
+// ---- Format ----
+function fmt(sec) {
+  if (sec < 0) sec = 0;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+// ---- Presets ----
+document.querySelectorAll('#presets button[data-min]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (running) return;
+    const min = parseInt(btn.dataset.min);
+    totalSec = min * 60;
+    document.querySelectorAll('#presets button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    customMin.value = '';
+    updateIdle();
+  });
+});
+
+customMin.addEventListener('change', () => {
+  if (running) return;
+  const val = parseInt(customMin.value);
+  if (val > 0 && val <= 180) {
+    totalSec = val * 60;
+    document.querySelectorAll('#presets button[data-min]').forEach(b => b.classList.remove('active'));
+    updateIdle();
+  }
+});
+customMin.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    customMin.blur();
+    const val = parseInt(customMin.value);
+    if (val > 0) startTimer();
+  }
+});
+
+// ---- Label editing ----
+labelEl.addEventListener('click', () => {
+  if (running && !paused) return;
+  labelEl.style.display = 'none';
+  labelIn.style.display = 'block';
+  labelIn.value = labelEl.textContent === 'Activity Timer' ? '' : labelEl.textContent;
+  labelIn.focus();
+});
+labelIn.addEventListener('blur', finishLabel);
+labelIn.addEventListener('keydown', e => { if (e.key === 'Enter') labelIn.blur(); });
+function finishLabel() {
+  const val = labelIn.value.trim();
+  labelEl.textContent = val || 'Activity Timer';
+  labelIn.style.display = 'none';
+  labelEl.style.display = 'block';
+}
+
+// ---- Controls ----
+btnStart.addEventListener('click', startTimer);
+btnPause.addEventListener('click', togglePause);
+btnReset.addEventListener('click', resetTimer);
+
+function updateIdle() {
+  display.textContent = fmt(totalSec);
+  display.className = 'idle';
+  statusEl.textContent = '';
+  statusEl.className = '';
+}
+
+function startTimer() {
+  if (running) return;
+  if (!doneAudio) doneAudio = createBeep();
+  remainSec = totalSec;
+  running = true;
+  paused = false;
+  stopFlash();
+
+  btnStart.style.display = 'none';
+  btnPause.style.display = 'inline-block';
+  btnReset.style.display = 'inline-block';
+  btnPause.textContent = 'Pause';
+
+  updateDisplay();
+  interval = setInterval(() => {
+    if (!paused) {
+      remainSec--;
+      updateDisplay();
+      if (remainSec <= 0) {
+        clearInterval(interval);
+        timerDone();
+      }
+    }
+  }, 1000);
+}
+
+function togglePause() {
+  paused = !paused;
+  btnPause.textContent = paused ? 'Resume' : 'Pause';
+  updateDisplay();
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  stopFlash();
+  running = false;
+  paused = false;
+  btnStart.style.display = 'inline-block';
+  btnPause.style.display = 'none';
+  btnReset.style.display = 'none';
+  updateIdle();
+}
+
+function updateDisplay() {
+  display.textContent = fmt(remainSec);
+
+  if (paused) {
+    display.className = 'paused';
+    statusEl.textContent = 'Paused';
+    statusEl.className = 'paused';
+  } else if (remainSec <= 60 && remainSec > 0) {
+    display.className = 'urgent';
+    statusEl.textContent = 'Less than 1 minute';
+    statusEl.className = 'urgent';
+  } else if (remainSec <= 300 && remainSec > 0) {
+    display.className = 'urgent';
+    statusEl.textContent = 'Less than 5 minutes';
+    statusEl.className = 'urgent';
+  } else {
+    display.className = 'running';
+    statusEl.textContent = 'In progress';
+    statusEl.className = 'running';
+  }
+}
+
+function timerDone() {
+  display.textContent = "00:00";
+  display.className = 'done';
+  statusEl.textContent = "Time's up";
+  statusEl.className = 'done';
+
+  // Play beep
+  if (doneAudio) doneAudio();
+
+  // Flash background
+  let flashOn = false;
+  flashInterval = setInterval(() => {
+    flashOn = !flashOn;
+    flash.classList.toggle('on', flashOn);
+  }, 500);
+
+  // Stop flashing after 10 seconds
+  setTimeout(stopFlash, 10000);
+}
+
+function stopFlash() {
+  if (flashInterval) {
+    clearInterval(flashInterval);
+    flashInterval = null;
+  }
+  flash.classList.remove('on');
+}
+
+// ---- Keyboard ----
+document.addEventListener('keydown', e => {
+  if (e.target === customMin || e.target === labelIn) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!running) startTimer();
+    else togglePause();
+  }
+  if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') resetTimer();
+  if (e.key === 'f') document.documentElement.requestFullscreen?.();
+});
+
+// ---- Init ----
+updateIdle();
+</script>
+</body>
+</html>

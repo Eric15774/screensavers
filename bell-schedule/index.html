@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bell Schedule</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #08090e;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #c8d4e0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.8vh;
+    z-index: 2;
+    width: 90vw;
+    max-width: 700px;
+  }
+
+  /* Schedule & Lunch switchers */
+  .switcher {
+    display: flex;
+    gap: 4px;
+    background: #12151c;
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .switcher button {
+    background: transparent;
+    border: none;
+    color: #5a6a7a;
+    font-family: inherit;
+    font-size: clamp(10px, 1.3vw, 14px);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  .switcher button.active {
+    background: #1e2530;
+    color: #70b8ff;
+  }
+  .switcher button:hover:not(.active) {
+    color: #8898a8;
+  }
+
+  #controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* Day and time */
+  #day-label {
+    font-size: clamp(11px, 1.2vw, 15px);
+    text-transform: uppercase;
+    letter-spacing: 4px;
+    color: #4a5a6a;
+  }
+  #clock {
+    font-size: clamp(16px, 2.2vw, 24px);
+    font-weight: 300;
+    color: #5a7a9a;
+    letter-spacing: 2px;
+  }
+
+  /* Current period info */
+  #period-name {
+    font-size: clamp(20px, 3.5vw, 40px);
+    font-weight: 300;
+    color: #e0e8f0;
+  }
+  #period-end {
+    font-size: clamp(12px, 1.4vw, 16px);
+    color: #5a6a7a;
+  }
+
+  /* Countdown */
+  #countdown-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  #countdown {
+    font-size: clamp(48px, 10vw, 120px);
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+    transition: color 0.5s, filter 0.5s;
+  }
+  #countdown.in-period { color: #50c878; }
+  #countdown.urgent { color: #e05050; filter: drop-shadow(0 0 20px rgba(224,80,80,0.15)); }
+  #countdown.passing { color: #e8a840; }
+  #countdown.before-school { color: #7a8898; }
+  #countdown.after-school { color: #4a5868; }
+
+  /* Progress bar */
+  #progress-wrap {
+    width: 100%;
+    max-width: 400px;
+    height: 6px;
+    background: #15181f;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  #progress-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s linear, background 0.5s;
+    width: 0%;
+  }
+  #progress-bar.in-period { background: #50c878; }
+  #progress-bar.urgent { background: #e05050; }
+  #progress-bar.passing { background: #e8a840; }
+
+  #status-label {
+    font-size: clamp(10px, 1.1vw, 13px);
+    text-transform: uppercase;
+    letter-spacing: 3px;
+  }
+  #status-label.in-period { color: #50c878; }
+  #status-label.urgent { color: #e05050; }
+  #status-label.passing { color: #e8a840; }
+  #status-label.before-school { color: #5a6a7a; }
+  #status-label.after-school { color: #3a4858; }
+
+  /* Schedule table */
+  #schedule-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 0.5vh;
+  }
+  #schedule-table td {
+    padding: 4px 10px;
+    font-size: clamp(10px, 1.1vw, 13px);
+    color: #4a5a6a;
+    border-bottom: 1px solid #12151c;
+    transition: all 0.4s;
+  }
+  #schedule-table td:first-child { text-align: left; }
+  #schedule-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  #schedule-table tr.current td {
+    color: #70b8ff;
+    background: rgba(112,184,255,0.04);
+  }
+  #schedule-table tr.past td {
+    color: #252a32;
+  }
+  #schedule-table tr.lunch-hidden {
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="container">
+  <div id="controls">
+    <div class="switcher" id="schedule-switcher">
+      <button data-schedule="mth" class="active">Mon -- Thu</button>
+      <button data-schedule="fri">Fri / Assembly</button>
+      <button data-schedule="delay">2-Hr Delay</button>
+    </div>
+    <div class="switcher" id="lunch-switcher">
+      <button data-lunch="A" class="active">Lunch A</button>
+      <button data-lunch="B">Lunch B</button>
+      <button data-lunch="C">Lunch C</button>
+    </div>
+  </div>
+
+  <div id="day-label"></div>
+  <div id="clock"></div>
+
+  <div id="period-name"></div>
+  <div id="period-end"></div>
+
+  <div id="countdown-wrap">
+    <div id="countdown"></div>
+    <div id="progress-wrap"><div id="progress-bar"></div></div>
+    <div id="status-label"></div>
+  </div>
+
+  <table id="schedule-table"><tbody id="schedule-body"></tbody></table>
+</div>
+
+<script>
+// ---- Schedule data ----
+// Times as [hour, minute]. End times reflect actual bell (1 min early for final period).
+// Lunch rows: lunchGroup property = 'A', 'B', or 'C'
+
+const schedules = {
+  mth: {
+    label: 'Monday -- Thursday',
+    periods: [
+      { name: 'Period 1',  start: [7,25],  end: [8,20]  },
+      { name: 'Period 2',  start: [8,23],  end: [9,18]  },
+      { name: 'Period 3',  start: [9,21],  end: [10,16] },
+      { name: 'CCR',       start: [10,19], end: [11,1]  },
+      { name: 'Period 4',  start: [11,4],  end: [12,44] },
+      { name: 'Lunch A',   start: [11,4],  end: [11,34], lunchGroup: 'A' },
+      { name: 'Lunch B',   start: [11,39], end: [12,9],  lunchGroup: 'B' },
+      { name: 'Lunch C',   start: [12,14], end: [12,44], lunchGroup: 'C' },
+      { name: 'Period 5',  start: [12,47], end: [13,42] },
+      { name: 'Period 6',  start: [13,45], end: [14,39] },
+    ],
+    dismissal: [14,39]
+  },
+  fri: {
+    label: 'Friday / Assembly',
+    periods: [
+      { name: 'Period 1',  start: [7,25],  end: [8,5]   },
+      { name: 'Period 2',  start: [8,8],   end: [8,50]  },
+      { name: 'Period 3',  start: [8,53],  end: [9,35]  },
+      { name: 'Period 4',  start: [9,38],  end: [10,20] },
+      { name: 'Period 5',  start: [10,23], end: [11,59] },
+      { name: 'Lunch A',   start: [10,23], end: [10,53], lunchGroup: 'A' },
+      { name: 'Lunch B',   start: [10,58], end: [11,28], lunchGroup: 'B' },
+      { name: 'Lunch C',   start: [11,33], end: [12,3],  lunchGroup: 'C' },
+      { name: 'Period 6',  start: [12,6],  end: [12,45] },
+    ],
+    dismissal: [12,45]
+  },
+  delay: {
+    label: '2-Hour Delay',
+    periods: [
+      { name: 'Period 1',  start: [9,25],  end: [10,5]  },
+      { name: 'Period 2',  start: [10,8],  end: [10,48] },
+      { name: 'Period 3',  start: [10,51], end: [12,27] },
+      { name: 'Lunch A',   start: [10,51], end: [11,21], lunchGroup: 'A' },
+      { name: 'Lunch B',   start: [11,26], end: [11,56], lunchGroup: 'B' },
+      { name: 'Lunch C',   start: [12,1],  end: [12,31], lunchGroup: 'C' },
+      { name: 'Period 4',  start: [12,34], end: [13,13] },
+      { name: 'Period 5',  start: [13,16], end: [13,55] },
+      { name: 'Period 6',  start: [13,58], end: [14,39] },
+    ],
+    dismissal: [14,39]
+  }
+};
+
+// ---- State ----
+let currentSchedule = 'mth';
+let currentLunch = 'A';
+
+// ---- DOM refs ----
+const clockEl       = document.getElementById('clock');
+const dayLabelEl    = document.getElementById('day-label');
+const periodNameEl  = document.getElementById('period-name');
+const periodEndEl   = document.getElementById('period-end');
+const countdownEl   = document.getElementById('countdown');
+const progressBar   = document.getElementById('progress-bar');
+const statusLabel   = document.getElementById('status-label');
+const scheduleBody  = document.getElementById('schedule-body');
+
+// ---- Auto-detect schedule from day of week ----
+function autoDetectSchedule() {
+  const dow = new Date().getDay(); // 0=Sun, 5=Fri
+  if (dow === 5) {
+    setSchedule('fri');
+  } else {
+    setSchedule('mth');
+  }
+}
+
+// ---- Switcher buttons ----
+document.querySelectorAll('#schedule-switcher button').forEach(btn => {
+  btn.addEventListener('click', () => setSchedule(btn.dataset.schedule));
+});
+document.querySelectorAll('#lunch-switcher button').forEach(btn => {
+  btn.addEventListener('click', () => setLunch(btn.dataset.lunch));
+});
+
+function setSchedule(key) {
+  currentSchedule = key;
+  document.querySelectorAll('#schedule-switcher button').forEach(b =>
+    b.classList.toggle('active', b.dataset.schedule === key));
+  buildTable();
+}
+
+function setLunch(letter) {
+  currentLunch = letter;
+  document.querySelectorAll('#lunch-switcher button').forEach(b =>
+    b.classList.toggle('active', b.dataset.lunch === letter));
+  buildTable();
+}
+
+// ---- Helpers ----
+function toMin(h, m) { return h * 60 + m; }
+function fmt12(h, m) {
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hh = h % 12 || 12;
+  return hh + ':' + String(m).padStart(2, '0') + ' ' + ampm;
+}
+function fmtCountdown(secs) {
+  if (secs < 0) secs = 0;
+  const hh = Math.floor(secs / 3600);
+  const mm = Math.floor((secs % 3600) / 60);
+  const ss = secs % 60;
+  return String(hh).padStart(2, '0') + ':' +
+         String(mm).padStart(2, '0') + ':' +
+         String(ss).padStart(2, '0');
+}
+
+// Get the "display" periods -- the main period rows, filtering lunch to the selected one
+function getDisplayPeriods() {
+  const sched = schedules[currentSchedule];
+  return sched.periods.filter(p => {
+    if (p.lunchGroup) return p.lunchGroup === currentLunch;
+    return true;
+  });
+}
+
+// Get ALL periods for time-matching (we need the main period that contains lunches)
+function getTimePeriods() {
+  const sched = schedules[currentSchedule];
+  // For time matching, use: non-lunch periods + selected lunch
+  return sched.periods.filter(p => {
+    if (p.lunchGroup) return p.lunchGroup === currentLunch;
+    // Skip the parent period that contains lunches (Period 4 on MTH, Period 5 on Fri, Period 3 on delay)
+    // The parent period overlaps with lunch times; we show lunch instead during that block
+    return true;
+  });
+}
+
+// ---- Build schedule table ----
+function buildTable() {
+  const sched = schedules[currentSchedule];
+  const allPeriods = sched.periods;
+  scheduleBody.innerHTML = '';
+
+  for (const p of allPeriods) {
+    const tr = document.createElement('tr');
+    tr.dataset.start = toMin(...p.start);
+    tr.dataset.end = toMin(...p.end);
+
+    // Hide lunches that aren't selected, but show the selected one
+    if (p.lunchGroup && p.lunchGroup !== currentLunch) {
+      tr.classList.add('lunch-hidden');
+    }
+    // Hide the parent period row (the one that spans the whole lunch block)
+    // Identify it: it's not a lunch but its time overlaps a lunch period
+    if (!p.lunchGroup) {
+      const hasLunchInside = allPeriods.some(lp =>
+        lp.lunchGroup && toMin(...lp.start) >= toMin(...p.start) && toMin(...lp.end) <= toMin(...p.end) && lp !== p
+      );
+      if (hasLunchInside) {
+        tr.classList.add('lunch-hidden');
+      }
+    }
+
+    const tdName = document.createElement('td');
+    tdName.textContent = p.name;
+    const tdTime = document.createElement('td');
+    tdTime.textContent = fmt12(...p.start) + ' -- ' + fmt12(...p.end);
+    tr.appendChild(tdName);
+    tr.appendChild(tdTime);
+    scheduleBody.appendChild(tr);
+  }
+}
+
+// ---- Main tick ----
+function tick() {
+  const now = new Date();
+  const h = now.getHours();
+  const m = now.getMinutes();
+  const s = now.getSeconds();
+  const nowMin = h * 60 + m;
+  const nowSec = h * 3600 + m * 60 + s;
+
+  // Clock display
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  dayLabelEl.textContent = days[now.getDay()];
+  clockEl.textContent = fmt12(h, m).replace(/ (AM|PM)/, ':' + String(s).padStart(2,'0') + ' $1');
+
+  // Schedule label
+  const sched = schedules[currentSchedule];
+
+  // Find current period from display periods
+  const displayPeriods = getDisplayPeriods();
+  const schoolStart = toMin(...displayPeriods[0].start);
+  const schoolEnd = toMin(...sched.dismissal);
+
+  let current = null;
+  let next = null;
+  for (let i = 0; i < displayPeriods.length; i++) {
+    const p = displayPeriods[i];
+    const pStart = toMin(...p.start);
+    const pEnd = toMin(...p.end);
+    if (nowMin >= pStart && nowMin < pEnd) {
+      current = p;
+      next = displayPeriods[i + 1] || null;
+      break;
+    }
+    if (nowMin < pStart) {
+      next = p;
+      break;
+    }
+  }
+
+  // Update period info and countdown
+  if (nowMin < schoolStart) {
+    // Before school
+    const secsUntil = toMin(...displayPeriods[0].start) * 60 - nowSec;
+    periodNameEl.textContent = 'School starts soon';
+    periodEndEl.textContent = 'First bell at ' + fmt12(...displayPeriods[0].start);
+    countdownEl.textContent = fmtCountdown(secsUntil);
+    countdownEl.className = 'before-school';
+    statusLabel.textContent = 'Until first bell';
+    statusLabel.className = 'before-school';
+    progressBar.style.width = '0%';
+    progressBar.className = '';
+  } else if (nowMin >= schoolEnd) {
+    // After school
+    periodNameEl.textContent = 'School is out';
+    periodEndEl.textContent = 'Dismissed at ' + fmt12(...sched.dismissal);
+    countdownEl.textContent = '--:--:--';
+    countdownEl.className = 'after-school';
+    statusLabel.textContent = 'Have a great day';
+    statusLabel.className = 'after-school';
+    progressBar.style.width = '100%';
+    progressBar.className = 'in-period';
+  } else if (current) {
+    // In a period
+    const startSec = toMin(...current.start) * 60;
+    const endSec = toMin(...current.end) * 60;
+    const remaining = endSec - nowSec;
+    const elapsed = nowSec - startSec;
+    const total = endSec - startSec;
+    const pct = Math.min(100, (elapsed / total) * 100);
+
+    const urgent = remaining <= 300;
+    periodNameEl.textContent = current.name;
+    periodEndEl.textContent = 'Ends at ' + fmt12(...current.end);
+    countdownEl.textContent = fmtCountdown(remaining);
+    countdownEl.className = urgent ? 'urgent' : 'in-period';
+    statusLabel.textContent = urgent ? 'Less than 5 minutes' : 'Period in progress';
+    statusLabel.className = urgent ? 'urgent' : 'in-period';
+    progressBar.style.width = pct + '%';
+    progressBar.className = urgent ? 'urgent' : 'in-period';
+  } else if (next) {
+    // Passing time
+    const nextStartSec = toMin(...next.start) * 60;
+    const remaining = nextStartSec - nowSec;
+
+    periodNameEl.textContent = 'Passing';
+    periodEndEl.textContent = next.name + ' starts at ' + fmt12(...next.start);
+    countdownEl.textContent = fmtCountdown(remaining);
+    countdownEl.className = 'passing';
+    statusLabel.textContent = 'Passing time';
+    statusLabel.className = 'passing';
+    progressBar.style.width = '100%';
+    progressBar.className = 'passing';
+  }
+
+  // Highlight table rows
+  const rows = scheduleBody.querySelectorAll('tr:not(.lunch-hidden)');
+  rows.forEach(tr => {
+    const rStart = parseInt(tr.dataset.start);
+    const rEnd = parseInt(tr.dataset.end);
+    tr.classList.remove('current', 'past');
+    if (nowMin >= rStart && nowMin < rEnd) {
+      tr.classList.add('current');
+    } else if (nowMin >= rEnd) {
+      tr.classList.add('past');
+    }
+  });
+}
+
+// ---- Keyboard shortcuts ----
+document.addEventListener('keydown', e => {
+  if (e.key === 'f') document.documentElement.requestFullscreen?.();
+  if (e.key === '1') setSchedule('mth');
+  if (e.key === '2') setSchedule('fri');
+  if (e.key === '3') setSchedule('delay');
+  if (e.key === 'a' || e.key === 'A') setLunch('A');
+  if (e.key === 'b' || e.key === 'B') setLunch('B');
+  if (e.key === 'c' || e.key === 'C') setLunch('C');
+});
+
+// ---- Init ----
+autoDetectSchedule();
+buildTable();
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

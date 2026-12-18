@@ -177,9 +177,9 @@
       <button data-schedule="delay">2-Hr Delay</button>
     </div>
     <div class="switcher" id="lunch-switcher">
-      <button data-lunch="A" class="active">Lunch A</button>
+      <button data-lunch="A">Lunch A</button>
       <button data-lunch="B">Lunch B</button>
-      <button data-lunch="C">Lunch C</button>
+      <button data-lunch="C" class="active">Lunch C</button>
     </div>
   </div>
 
@@ -254,7 +254,7 @@ const schedules = {
 
 // ---- State ----
 let currentSchedule = 'mth';
-let currentLunch = 'A';
+let currentLunch = 'C';
 
 // ---- DOM refs ----
 const clockEl       = document.getElementById('clock');

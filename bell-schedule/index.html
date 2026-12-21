@@ -162,9 +162,6 @@
   #schedule-table tr.past td {
     color: #252a32;
   }
-  #schedule-table tr.lunch-hidden {
-    display: none;
-  }
 </style>
 </head>
 <body>
@@ -203,6 +200,8 @@
 // Times as [hour, minute]. End times reflect actual bell (1 min early for final period).
 // Lunch rows: lunchGroup property = 'A', 'B', or 'C'
 
+const PASSING = 3; // minutes of passing time to/from lunch
+
 const schedules = {
   mth: {
     label: 'Monday -- Thursday',
@@ -211,10 +210,12 @@ const schedules = {
       { name: 'Period 2',  start: [8,23],  end: [9,18]  },
       { name: 'Period 3',  start: [9,21],  end: [10,16] },
       { name: 'CCR',       start: [10,19], end: [11,1]  },
-      { name: 'Period 4',  start: [11,4],  end: [12,44] },
-      { name: 'Lunch A',   start: [11,4],  end: [11,34], lunchGroup: 'A' },
-      { name: 'Lunch B',   start: [11,39], end: [12,9],  lunchGroup: 'B' },
-      { name: 'Lunch C',   start: [12,14], end: [12,44], lunchGroup: 'C' },
+      { name: 'Period 4',  start: [11,4],  end: [12,44], lunchBlock: {
+          A: { start: [11,4],  end: [11,34] },
+          B: { start: [11,39], end: [12,9]  },
+          C: { start: [12,14], end: [12,44] }
+        }
+      },
       { name: 'Period 5',  start: [12,47], end: [13,42] },
       { name: 'Period 6',  start: [13,45], end: [14,39] },
     ],
@@ -227,10 +228,12 @@ const schedules = {
       { name: 'Period 2',  start: [8,8],   end: [8,50]  },
       { name: 'Period 3',  start: [8,53],  end: [9,35]  },
       { name: 'Period 4',  start: [9,38],  end: [10,20] },
-      { name: 'Period 5',  start: [10,23], end: [11,59] },
-      { name: 'Lunch A',   start: [10,23], end: [10,53], lunchGroup: 'A' },
-      { name: 'Lunch B',   start: [10,58], end: [11,28], lunchGroup: 'B' },
-      { name: 'Lunch C',   start: [11,33], end: [12,3],  lunchGroup: 'C' },
+      { name: 'Period 5',  start: [10,23], end: [11,59], lunchBlock: {
+          A: { start: [10,23], end: [10,53] },
+          B: { start: [10,58], end: [11,28] },
+          C: { start: [11,33], end: [12,3]  }
+        }
+      },
       { name: 'Period 6',  start: [12,6],  end: [12,45] },
     ],
     dismissal: [12,45]
@@ -240,10 +243,12 @@ const schedules = {
     periods: [
       { name: 'Period 1',  start: [9,25],  end: [10,5]  },
       { name: 'Period 2',  start: [10,8],  end: [10,48] },
-      { name: 'Period 3',  start: [10,51], end: [12,27] },
-      { name: 'Lunch A',   start: [10,51], end: [11,21], lunchGroup: 'A' },
-      { name: 'Lunch B',   start: [11,26], end: [11,56], lunchGroup: 'B' },
-      { name: 'Lunch C',   start: [12,1],  end: [12,31], lunchGroup: 'C' },
+      { name: 'Period 3',  start: [10,51], end: [12,27], lunchBlock: {
+          A: { start: [10,51], end: [11,21] },
+          B: { start: [11,26], end: [11,56] },
+          C: { start: [12,1],  end: [12,31] }
+        }
+      },
       { name: 'Period 4',  start: [12,34], end: [13,13] },
       { name: 'Period 5',  start: [13,16], end: [13,55] },
       { name: 'Period 6',  start: [13,58], end: [14,39] },
@@ -315,52 +320,66 @@ function fmtCountdown(secs) {
          String(ss).padStart(2, '0');
 }
 
-// Get the "display" periods -- the main period rows, filtering lunch to the selected one
+// Convert total minutes back to [hour, minute]
+function minToArr(m) { return [Math.floor(m / 60), m % 60]; }
+
+// Build the period list for the selected lunch, splitting the parent period around lunch
 function getDisplayPeriods() {
   const sched = schedules[currentSchedule];
-  return sched.periods.filter(p => {
-    if (p.lunchGroup) return p.lunchGroup === currentLunch;
-    return true;
-  });
-}
+  const result = [];
 
-// Get ALL periods for time-matching (we need the main period that contains lunches)
-function getTimePeriods() {
-  const sched = schedules[currentSchedule];
-  // For time matching, use: non-lunch periods + selected lunch
-  return sched.periods.filter(p => {
-    if (p.lunchGroup) return p.lunchGroup === currentLunch;
-    // Skip the parent period that contains lunches (Period 4 on MTH, Period 5 on Fri, Period 3 on delay)
-    // The parent period overlaps with lunch times; we show lunch instead during that block
-    return true;
-  });
+  for (const p of sched.periods) {
+    if (!p.lunchBlock) {
+      result.push(p);
+      continue;
+    }
+
+    // Split this period around the selected lunch
+    const lunch = p.lunchBlock[currentLunch];
+    const blockStart = toMin(...p.start);
+    const blockEnd   = toMin(...p.end);
+    const lunchStart = toMin(...lunch.start);
+    const lunchEnd   = toMin(...lunch.end);
+
+    // Class time before lunch (if lunch doesn't start at the period start)
+    if (lunchStart > blockStart) {
+      result.push({
+        name: p.name,
+        start: p.start,
+        end: minToArr(lunchStart - PASSING)
+      });
+    }
+
+    // Lunch itself
+    result.push({
+      name: 'Lunch ' + currentLunch,
+      start: lunch.start,
+      end: lunch.end,
+      isLunch: true
+    });
+
+    // Class time after lunch (if lunch doesn't end at the period end)
+    if (lunchEnd < blockEnd) {
+      result.push({
+        name: p.name + ' (cont.)',
+        start: minToArr(lunchEnd + PASSING),
+        end: p.end
+      });
+    }
+  }
+
+  return result;
 }
 
 // ---- Build schedule table ----
 function buildTable() {
-  const sched = schedules[currentSchedule];
-  const allPeriods = sched.periods;
+  const periods = getDisplayPeriods();
   scheduleBody.innerHTML = '';
 
-  for (const p of allPeriods) {
+  for (const p of periods) {
     const tr = document.createElement('tr');
     tr.dataset.start = toMin(...p.start);
     tr.dataset.end = toMin(...p.end);
-
-    // Hide lunches that aren't selected, but show the selected one
-    if (p.lunchGroup && p.lunchGroup !== currentLunch) {
-      tr.classList.add('lunch-hidden');
-    }
-    // Hide the parent period row (the one that spans the whole lunch block)
-    // Identify it: it's not a lunch but its time overlaps a lunch period
-    if (!p.lunchGroup) {
-      const hasLunchInside = allPeriods.some(lp =>
-        lp.lunchGroup && toMin(...lp.start) >= toMin(...p.start) && toMin(...lp.end) <= toMin(...p.end) && lp !== p
-      );
-      if (hasLunchInside) {
-        tr.classList.add('lunch-hidden');
-      }
-    }
 
     const tdName = document.createElement('td');
     tdName.textContent = p.name;
@@ -467,7 +486,7 @@ function tick() {
   }
 
   // Highlight table rows
-  const rows = scheduleBody.querySelectorAll('tr:not(.lunch-hidden)');
+  const rows = scheduleBody.querySelectorAll('tr');
   rows.forEach(tr => {
     const rStart = parseInt(tr.dataset.start);
     const rEnd = parseInt(tr.dataset.end);

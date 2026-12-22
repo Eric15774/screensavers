@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lemonade Stand</title>
+
+<style>
+  :root {
+    --green: #33ff33;
+    --green-dim: #1a9e1a;
+    --green-glow: #33ff3344;
+    --bg: #0a0a0a;
+    --scanline: rgba(0,0,0,0.15);
+    /* Apple II green phosphor CRT game */
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @font-face {
+    font-family: 'AppleII';
+    src: url('data:font/woff2;base64,') format('woff2');
+  }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, #0d1a0d 0%, #000 80%);
+  }
+  #crt {
+    position: relative;
+    width: min(100vw, 800px);
+    height: min(100vh, 600px);
+    background: var(--bg);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(51,255,51,0.08), inset 0 0 80px rgba(0,0,0,0.6);
+  }
+  #crt::before {
+    content: '';
+    position: absolute; inset: 0; z-index: 10;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px, transparent 2px,
+      var(--scanline) 2px, var(--scanline) 4px
+    );
+    pointer-events: none;
+  }
+  #crt::after {
+    content: '';
+    position: absolute; inset: 0; z-index: 11;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%);
+    pointer-events: none;
+  }
+  #screen {
+    position: absolute; inset: 24px; z-index: 1;
+    font-family: 'Courier New', 'Lucida Console', monospace;
+    font-size: clamp(11px, 2vw, 16px);
+    line-height: 1.4;
+    color: var(--green);
+    text-shadow: 0 0 6px var(--green-glow);
+    white-space: pre-wrap;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  #output {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  #output::-webkit-scrollbar { display: none; }
+  #input-line {
+    display: flex;
+    align-items: center;
+    min-height: 1.4em;
+    margin-top: 2px;
+  }
+  #prompt-text { white-space: pre; }
+  #input-field {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--green);
+    font-family: inherit;
+    font-size: inherit;
+    text-shadow: 0 0 6px var(--green-glow);
+    caret-color: var(--green);
+    flex: 1;
+    line-height: 1.4;
+  }
+  .header {
+    text-align: center;
+    margin-bottom: 0.5em;
+  }
+  .divider {
+    color: var(--green-dim);
+  }
+  .highlight {
+    color: #66ff66;
+    text-shadow: 0 0 10px var(--green-glow);
+  }
+  @media (max-width: 500px) {
+    #crt { border-radius: 0; width: 100vw; height: 100vh; }
+    #screen { inset: 12px; font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="crt">
+  <div id="screen">
+    <div id="output"></div>
+    <div id="input-line" style="display:none;">
+      <span id="prompt-text"></span>
+      <input id="input-field" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  const output = document.getElementById('output');
+  const inputLine = document.getElementById('input-line');
+  const promptText = document.getElementById('prompt-text');
+  const inputField = document.getElementById('input-field');
+
+  // Game state
+  let game = null;
+
+  function resetGame() {
+    return {
+      day: 1,
+      totalDays: 30,
+      cash: 2.00,
+      cupsOwned: 0,
+      lemonsOwned: 0,
+      sugarOwned: 0,
+      signsOwned: 0,
+      cupPrice: 0.10,
+      lemonPrice: 0.02,
+      sugarPrice: 0.05,
+      signPrice: 0.15,
+      pricePerCup: 0.10,
+      cupsMade: 0,
+      signsMade: 0,
+      weather: '',
+      forecast: '',
+      totalRevenue: 0,
+      totalCost: 0,
+      phase: 'title'
+    };
+  }
+
+  function print(text) {
+    output.textContent += text + '\n';
+    output.scrollTop = output.scrollHeight;
+  }
+
+  function clear() {
+    output.textContent = '';
+  }
+
+  function askInput(prompt, callback) {
+    promptText.textContent = prompt;
+    inputLine.style.display = 'flex';
+    inputField.value = '';
+    inputField.focus();
+    inputField.onkeydown = function(e) {
+      if (e.key === 'Enter') {
+        const val = inputField.value.trim();
+        inputLine.style.display = 'none';
+        print(prompt + val);
+        callback(val);
+      }
+    };
+  }
+
+  function money(n) {
+    return '$' + n.toFixed(2);
+  }
+
+  function generateWeather() {
+    const types = [
+      { name: 'SUNNY AND HOT', factor: 1.0 },
+      { name: 'SUNNY', factor: 0.8 },
+      { name: 'CLOUDY', factor: 0.5 },
+      { name: 'HAZY AND HOT', factor: 0.9 },
+      { name: 'CHANCE OF RAIN', factor: 0.3 },
+      { name: 'RAIN', factor: 0.1 },
+      { name: 'THUNDERSTORMS', factor: 0.05 },
+      { name: 'COOL AND BREEZY', factor: 0.4 }
+    ];
+    // Weight toward nicer weather
+    const weights = [25, 25, 15, 10, 10, 7, 3, 5];
+    let r = Math.random() * 100;
+    let idx = 0;
+    for (let i = 0; i < weights.length; i++) {
+      r -= weights[i];
+      if (r <= 0) { idx = i; break; }
+    }
+    return types[idx];
+  }
+
+  function generateForecast(actual) {
+    // Forecast is usually right but sometimes wrong
+    if (Math.random() < 0.7) return actual.name;
+    const names = ['SUNNY AND HOT','SUNNY','CLOUDY','HAZY AND HOT',
+                   'CHANCE OF RAIN','RAIN','THUNDERSTORMS','COOL AND BREEZY'];
+    return names[Math.floor(Math.random() * names.length)];
+  }
+
+  function calculateSales(g) {
+    const weather = g.weatherObj;
+    let base = weather.factor * 60;
+
+    // Price sensitivity
+    let priceFactor = 1.0;
+    if (g.pricePerCup <= 0.05) priceFactor = 1.3;
+    else if (g.pricePerCup <= 0.10) priceFactor = 1.1;
+    else if (g.pricePerCup <= 0.15) priceFactor = 1.0;
+    else if (g.pricePerCup <= 0.25) priceFactor = 0.75;
+    else if (g.pricePerCup <= 0.50) priceFactor = 0.45;
+    else if (g.pricePerCup <= 1.00) priceFactor = 0.2;
+    else priceFactor = 0.05;
+
+    // Signs boost
+    let signBoost = 1 + (g.signsMade * 0.15);
+    if (signBoost > 2.0) signBoost = 2.0;
+
+    // Day-of-week variation
+    let dayBoost = 1.0 + (Math.random() * 0.3 - 0.15);
+
+    let potential = Math.floor(base * priceFactor * signBoost * dayBoost);
+
+    // Can't sell more than you made
+    let sold = Math.min(potential, g.cupsMade);
+
+    // Random street event
+    let event = null;
+    let eventRoll = Math.random();
+    if (eventRoll < 0.08) {
+      event = 'A CONSTRUCTION CREW BOUGHT EXTRA LEMONADE!';
+      sold = Math.min(g.cupsMade, sold + Math.floor(Math.random() * 10 + 5));
+    } else if (eventRoll < 0.12) {
+      event = 'A NEIGHBORHOOD DOG KNOCKED OVER SOME CUPS!';
+      let lost = Math.floor(Math.random() * 5 + 1);
+      sold = Math.max(0, sold - lost);
+    } else if (eventRoll < 0.16 && g.day > 5) {
+      event = 'A RIVAL STAND OPENED ACROSS THE STREET!';
+      sold = Math.floor(sold * 0.6);
+    }
+
+    return { sold, event };
+  }
+
+  function adjustPrices(g) {
+    // Slight price fluctuation each day
+    let drift = 1 + (Math.random() * 0.1 - 0.05);
+    g.lemonPrice = Math.round(g.lemonPrice * drift * 100) / 100;
+    g.sugarPrice = Math.round(g.sugarPrice * drift * 100) / 100;
+    if (g.lemonPrice < 0.01) g.lemonPrice = 0.01;
+    if (g.sugarPrice < 0.03) g.sugarPrice = 0.03;
+    if (g.lemonPrice > 0.05) g.lemonPrice = 0.05;
+    if (g.sugarPrice > 0.10) g.sugarPrice = 0.10;
+  }
+
+  // ---- GAME PHASES ----
+
+  function showTitle() {
+    clear();
+    print('');
+    print('  ************************************');
+    print('  *                                  *');
+    print('  *        L E M O N A D E           *');
+    print('  *          S T A N D               *');
+    print('  *                                  *');
+    print('  *    AN APPLESOFT BASIC CLASSIC     *');
+    print('  *                                  *');
+    print('  ************************************');
+    print('');
+    print('  HI! WELCOME TO LEMONSVILLE,');
+    print('  CALIFORNIA!');
+    print('');
+    print('  IN THIS SMALL TOWN, YOU ARE IN');
+    print('  CHARGE OF RUNNING YOUR OWN');
+    print('  LEMONADE STAND. YOU CAN COMPETE');
+    print('  WITH THE OTHER KIDS AT SELLING');
+    print('  LEMONADE. LEMONADE IS MADE FROM');
+    print('  LEMONS, SUGAR AND CUPS.');
+    print('');
+    print('  YOUR GOAL: MAKE AS MUCH MONEY');
+    print('  AS POSSIBLE IN 30 DAYS.');
+    print('');
+    print('  YOU START WITH ' + money(2.00) + '.');
+    print('');
+    askInput('] PRESS ENTER TO START ', function() {
+      game = resetGame();
+      startDay();
+    });
+  }
+
+  function startDay() {
+    adjustPrices(game);
+
+    // Generate weather
+    game.weatherObj = generateWeather();
+    game.weather = game.weatherObj.name;
+    game.forecast = generateForecast(game.weatherObj);
+
+    clear();
+    print('========================================');
+    print('  DAY ' + game.day + ' OF ' + game.totalDays);
+    print('========================================');
+    print('');
+    print('  ASSETS: ' + money(game.cash));
+    print('');
+    print('  INVENTORY:');
+    print('    CUPS ....... ' + game.cupsOwned);
+    print('    LEMONS ..... ' + game.lemonsOwned);
+    print('    SUGAR (cups) ' + game.sugarOwned);
+    print('    SIGNS ...... ' + game.signsOwned);
+    print('');
+    print('  WEATHER FORECAST: ' + game.forecast);
+    print('');
+    print('  TODAY\'S PRICES:');
+    print('    CUPS .... ' + money(game.cupPrice) + ' each');
+    print('    LEMONS .. ' + money(game.lemonPrice) + ' each');
+    print('    SUGAR ... ' + money(game.sugarPrice) + '/cup');
+    print('    SIGNS ... ' + money(game.signPrice) + ' each');
+    print('');
+    print('----------------------------------------');
+    print('');
+    buyPhase();
+  }
+
+  function buyPhase() {
+    askInput('  HOW MANY CUPS TO BUY? ', function(val) {
+      let n = parseInt(val) || 0;
+      if (n < 0) n = 0;
+      let cost = n * game.cupPrice;
+      if (cost > game.cash) {
+        print('  YOU CAN\'T AFFORD THAT MANY!');
+        print('  YOU CAN BUY UP TO ' +
+          Math.floor(game.cash / game.cupPrice) + ' CUPS.');
+        print('');
+        return buyPhase();
+      }
+      game.cash -= cost;
+      game.cupsOwned += n;
+      game.totalCost += cost;
+      print('');
+
+      askInput('  HOW MANY LEMONS TO BUY? ', function(val) {
+        let n = parseInt(val) || 0;
+        if (n < 0) n = 0;
+        let cost = n * game.lemonPrice;
+        if (cost > game.cash) {
+          print('  YOU CAN\'T AFFORD THAT MANY!');
+          print('  YOU CAN BUY UP TO ' +
+            Math.floor(game.cash / game.lemonPrice) + ' LEMONS.');
+          print('');
+          return buyPhase();
+        }
+        game.cash -= cost;
+        game.lemonsOwned += n;
+        game.totalCost += cost;
+        print('');
+
+        askInput('  HOW MANY CUPS OF SUGAR TO BUY? ', function(val) {
+          let n = parseInt(val) || 0;
+          if (n < 0) n = 0;
+          let cost = n * game.sugarPrice;
+          if (cost > game.cash) {
+            print('  YOU CAN\'T AFFORD THAT MANY!');
+            print('  YOU CAN BUY UP TO ' +
+              Math.floor(game.cash / game.sugarPrice) + ' CUPS.');
+            print('');
+            return buyPhase();
+          }
+          game.cash -= cost;
+          game.sugarOwned += n;
+          game.totalCost += cost;
+          print('');
+
+          askInput('  HOW MANY SIGNS TO MAKE? ', function(val) {
+            let n = parseInt(val) || 0;
+            if (n < 0) n = 0;
+            let cost = n * game.signPrice;
+            if (cost > game.cash) {
+              print('  YOU CAN\'T AFFORD THAT MANY!');
+              print('  YOU CAN BUY UP TO ' +
+                Math.floor(game.cash / game.signPrice) + ' SIGNS.');
+              print('');
+              // restart signs question
+              return buyPhase();
+            }
+            game.cash -= cost;
+            game.signsOwned += n;
+            game.signsMade = n;
+            game.totalCost += cost;
+            print('');
+
+            makePhase();
+          });
+        });
+      });
+    });
+  }
+
+  function makePhase() {
+    // Recipe: 1 cup lemonade = 1 cup + 2 lemons + 1 sugar
+    let maxByCups = game.cupsOwned;
+    let maxByLemons = Math.floor(game.lemonsOwned / 2);
+    let maxBySugar = game.sugarOwned;
+    let maxCups = Math.min(maxByCups, maxByLemons, maxBySugar);
+
+    if (maxCups === 0) {
+      print('  YOU DON\'T HAVE ENOUGH SUPPLIES');
+      print('  TO MAKE ANY LEMONADE TODAY!');
+      print('  (NEED: 1 CUP + 2 LEMONS + 1 SUGAR)');
+      print('');
+      game.cupsMade = 0;
+      askInput('] PRESS ENTER TO CONTINUE ', function() {
+        sellPhase();
+      });
+      return;
+    }
+
+    print('  RECIPE: 1 CUP + 2 LEMONS + 1 SUGAR');
+    print('  YOU CAN MAKE UP TO ' + maxCups + ' CUPS');
+    print('');
+
+    askInput('  HOW MANY CUPS TO MAKE? ', function(val) {
+      let n = parseInt(val) || 0;
+      if (n < 0) n = 0;
+      if (n > maxCups) {
+        print('  NOT ENOUGH SUPPLIES! MAX: ' + maxCups);
+        print('');
+        return makePhase();
+      }
+      game.cupsMade = n;
+      game.cupsOwned -= n;
+      game.lemonsOwned -= n * 2;
+      game.sugarOwned -= n;
+      print('');
+
+      pricePhase();
+    });
+  }
+
+  function pricePhase() {
+    askInput('  PRICE PER CUP (CENTS)? ', function(val) {
+      let cents = parseInt(val) || 0;
+      if (cents < 1) {
+        print('  PRICE MUST BE AT LEAST 1 CENT!');
+        print('');
+        return pricePhase();
+      }
+      if (cents > 200) {
+        print('  NOBODY PAYS THAT MUCH!');
+        print('');
+        return pricePhase();
+      }
+      game.pricePerCup = cents / 100;
+      print('');
+      sellPhase();
+    });
+  }
+
+  function sellPhase() {
+    clear();
+    print('========================================');
+    print('  DAY ' + game.day + ' RESULTS');
+    print('========================================');
+    print('');
+    print('  ACTUAL WEATHER: ' + game.weather);
+    if (game.forecast !== game.weather) {
+      print('  (THE FORECAST WAS WRONG!)');
+    }
+    print('');
+
+    if (game.cupsMade === 0) {
+      print('  YOU DIDN\'T MAKE ANY LEMONADE.');
+      print('  NO SALES TODAY.');
+      print('');
+    } else {
+      let result = calculateSales(game);
+      let sold = result.sold;
+      let revenue = sold * game.pricePerCup;
+      game.cash += revenue;
+      game.totalRevenue += revenue;
+
+      if (result.event) {
+        print('  ** ' + result.event);
+        print('');
+      }
+
+      print('  CUPS MADE:   ' + game.cupsMade);
+      print('  CUPS SOLD:   ' + sold);
+      print('  PRICE/CUP:   ' + money(game.pricePerCup));
+      print('  REVENUE:     ' + money(revenue));
+      print('');
+
+      let unsold = game.cupsMade - sold;
+      if (unsold > 0) {
+        print('  ' + unsold + ' CUP(S) OF LEMONADE WENT');
+        print('  TO WASTE. (IT DOESN\'T KEEP!)');
+        print('');
+      }
+    }
+
+    print('  CASH ON HAND: ' + money(game.cash));
+    print('');
+    print('  REMAINING INVENTORY:');
+    print('    CUPS ....... ' + game.cupsOwned);
+    print('    LEMONS ..... ' + game.lemonsOwned);
+    print('    SUGAR ...... ' + game.sugarOwned);
+    print('');
+
+    if (game.cash <= 0) {
+      print('  ** YOU\'RE BANKRUPT! **');
+      print('  YOUR LEMONADE STAND HAS CLOSED.');
+      print('');
+      return endGame();
+    }
+
+    if (game.day >= game.totalDays) {
+      return endGame();
+    }
+
+    game.day++;
+    askInput('] PRESS ENTER FOR NEXT DAY ', function() {
+      startDay();
+    });
+  }
+
+  function endGame() {
+    print('========================================');
+    print('  FINAL REPORT - ' + game.totalDays + ' DAYS');
+    print('========================================');
+    print('');
+    print('  TOTAL REVENUE:  ' + money(game.totalRevenue));
+    print('  TOTAL EXPENSES: ' + money(game.totalCost));
+    print('  PROFIT/LOSS:    ' + money(game.totalRevenue - game.totalCost));
+    print('  FINAL CASH:     ' + money(game.cash));
+    print('');
+
+    let profit = game.totalRevenue - game.totalCost;
+    if (profit > 15) {
+      print('  ** LEMONADE TYCOON! **');
+      print('  YOU\'RE A NATURAL ENTREPRENEUR!');
+    } else if (profit > 8) {
+      print('  GREAT JOB! YOU MADE A NICE PROFIT.');
+    } else if (profit > 2) {
+      print('  NOT BAD! YOU MADE SOME MONEY.');
+    } else if (profit > 0) {
+      print('  YOU BARELY BROKE EVEN.');
+      print('  TRY ADJUSTING YOUR PRICES!');
+    } else {
+      print('  YOU LOST MONEY. MAYBE LEMONADE');
+      print('  ISN\'T YOUR THING...');
+    }
+    print('');
+    askInput('] PLAY AGAIN? (Y/N) ', function(val) {
+      if (val.toUpperCase() === 'Y' || val.toUpperCase() === 'YES') {
+        game = resetGame();
+        clear();
+        startDay();
+      } else {
+        clear();
+        print('');
+        print('  THANKS FOR PLAYING!');
+        print('');
+        print('  LEMONADE STAND');
+        print('  (C) 2026 - LEMONSVILLE, CA');
+        print('');
+        askInput('] PRESS ENTER TO RESTART ', function() {
+          showTitle();
+        });
+      }
+    });
+  }
+
+  // Start the game
+  document.addEventListener('click', function() {
+    if (inputField.offsetParent !== null) {
+      inputField.focus();
+    }
+  });
+
+  showTitle();
+})();
+</script>
+</body>
+</html>

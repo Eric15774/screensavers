@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Particle Life</title>
+<style>
+:root{--bg:#020612;--panel:rgba(6,12,30,.9);--text:#dce4f4;--muted:#7888ab;--accent:#ff6688;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s;z-index:1}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s;z-index:1}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#rule{position:fixed;left:3vw;bottom:3vh;font-size:clamp(11px,.9vw,14px);color:var(--accent);opacity:.7;z-index:1}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s;z-index:1}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Particle Life</h1>
+  <p>Simple attraction and repulsion rules between colored particles create astonishing emergent complexity: cells, organisms, and ecosystems from nothing but physics.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">Emergence</h2>
+  <p id="fact">Complex behavior can arise from simple rules. Flocks of birds, ant colonies, and even consciousness may all be emergent phenomena: the whole is more than the sum of its parts.</p>
+</div>
+<div id="rule"></div>
+<div id="help">Click: new rules &nbsp; Space: next fact &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+
+const NUM_COLORS=6;
+const PARTICLES_PER_COLOR=120;
+const TOTAL=NUM_COLORS*PARTICLES_PER_COLOR;
+const FRICTION=0.05;
+const DT=0.02;
+const R_MAX=120;
+const FORCE_SCALE=8;
+const BETA=0.3;
+
+// Particle arrays
+let px=new Float32Array(TOTAL);
+let py=new Float32Array(TOTAL);
+let vx=new Float32Array(TOTAL);
+let vy=new Float32Array(TOTAL);
+let pc=new Uint8Array(TOTAL); // color index
+
+// Attraction matrix: rules[i][j] = how color i feels about color j
+let rules=[];
+
+const COLORS=[
+  '#ff4466','#44aaff','#44dd88','#ffaa22','#cc66ff','#44dddd'
+];
+const COLOR_NAMES=['Red','Blue','Green','Orange','Purple','Cyan'];
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+
+function randomRules(){
+  rules=[];
+  for(let i=0;i<NUM_COLORS;i++){
+    rules[i]=[];
+    for(let j=0;j<NUM_COLORS;j++){
+      rules[i][j]=Math.random()*2-1; // -1 to 1
+    }
+  }
+  updateRuleDisplay();
+}
+
+function updateRuleDisplay(){
+  // Show a couple of interesting rules
+  let lines=[];
+  for(let i=0;i<NUM_COLORS;i++){
+    for(let j=0;j<NUM_COLORS;j++){
+      const v=rules[i][j];
+      if(Math.abs(v)>0.6){
+        const verb=v>0?'attracts':'repels';
+        lines.push(`${COLOR_NAMES[i]} ${verb} ${COLOR_NAMES[j]}`);
+      }
+    }
+  }
+  // Show up to 3
+  const show=lines.slice(0,3).join(' · ');
+  document.getElementById('rule').textContent=show;
+}
+
+function initParticles(){
+  for(let i=0;i<TOTAL;i++){
+    px[i]=Math.random()*W;
+    py[i]=Math.random()*H;
+    vx[i]=0;vy[i]=0;
+    pc[i]=Math.floor(i/PARTICLES_PER_COLOR);
+  }
+}
+
+function force(r,a){
+  // Modified Lennard-Jones-like force
+  if(r<BETA){
+    return r/BETA-1; // repulsion at very close range
+  }
+  if(r<1){
+    return a*(1-Math.abs(2*r-1-BETA)/(1-BETA));
+  }
+  return 0;
+}
+
+function step(){
+  for(let i=0;i<TOTAL;i++){
+    let fx=0,fy=0;
+    for(let j=0;j<TOTAL;j++){
+      if(i===j)continue;
+      let dx=px[j]-px[i];
+      let dy=py[j]-py[i];
+
+      // Wrap around
+      if(dx>W/2)dx-=W;
+      if(dx<-W/2)dx+=W;
+      if(dy>H/2)dy-=H;
+      if(dy<-H/2)dy+=H;
+
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist>0&&dist<R_MAX){
+        const r=dist/R_MAX;
+        const f=force(r,rules[pc[i]][pc[j]]);
+        fx+=f*dx/dist;
+        fy+=f*dy/dist;
+      }
+    }
+
+    fx*=R_MAX*FORCE_SCALE;
+    fy*=R_MAX*FORCE_SCALE;
+
+    vx[i]=(vx[i]+fx*DT)*(1-FRICTION);
+    vy[i]=(vy[i]+fy*DT)*(1-FRICTION);
+
+    px[i]+=vx[i]*DT;
+    py[i]+=vy[i]*DT;
+
+    // Wrap
+    if(px[i]<0)px[i]+=W;
+    if(px[i]>=W)px[i]-=W;
+    if(py[i]<0)py[i]+=H;
+    if(py[i]>=H)py[i]-=H;
+  }
+}
+
+function render(){
+  // Fade trail
+  ctx.fillStyle='rgba(2,6,18,0.15)';
+  ctx.fillRect(0,0,W,H);
+
+  for(let i=0;i<TOTAL;i++){
+    const spd=Math.sqrt(vx[i]*vx[i]+vy[i]*vy[i]);
+    const size=2.5+Math.min(spd*0.003,2);
+    const alpha=0.6+Math.min(spd*0.002,0.4);
+
+    ctx.globalAlpha=alpha;
+    ctx.fillStyle=COLORS[pc[i]];
+    ctx.beginPath();
+    ctx.arc(px[i],py[i],size,0,Math.PI*2);
+    ctx.fill();
+
+    // Glow for fast particles
+    if(spd>50){
+      ctx.globalAlpha=alpha*0.3;
+      ctx.beginPath();
+      ctx.arc(px[i],py[i],size*2.5,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha=1;
+}
+
+function loop(){
+  step();
+  render();
+  requestAnimationFrame(loop);
+}
+
+resize();
+randomRules();
+initParticles();
+// Clear canvas fully on first frame
+ctx.fillStyle='#020612';ctx.fillRect(0,0,W,H);
+requestAnimationFrame(loop);
+
+window.addEventListener('resize',()=>{
+  const oldW=W,oldH=H;
+  resize();
+  // Rescale particle positions
+  for(let i=0;i<TOTAL;i++){
+    px[i]=px[i]/oldW*W;
+    py[i]=py[i]/oldH*H;
+  }
+});
+
+// Auto-reshuffle rules every 45 seconds for variety
+let ruleTimer=0;
+setInterval(()=>{
+  ruleTimer++;
+  if(ruleTimer%45===0){randomRules();}
+},1000);
+
+cv.addEventListener('click',()=>{randomRules();initParticles();ctx.fillStyle='#020612';ctx.fillRect(0,0,W,H);});
+
+const FACTS=[
+  {t:"Emergence",f:"Complex behavior can arise from simple rules. Flocks of birds, ant colonies, and even consciousness may all be emergent phenomena: the whole is more than the sum of its parts."},
+  {t:"Artificial life",f:"Particle life was popularized by Jeffrey Ventrella and later by Clusters, a web experiment. It's part of a field called artificial life: using computation to explore the principles of living systems."},
+  {t:"Conway's Game of Life",f:"In 1970, mathematician John Conway created a grid where cells live or die based on how many neighbors they have. From those two rules, entire self-replicating machines can emerge."},
+  {t:"Reaction-diffusion",f:"Alan Turing proposed in 1952 that animal patterns like spots and stripes arise from chemicals that diffuse and react with each other. His equations produce exactly the patterns we see in nature."},
+  {t:"Self-organization",f:"Termite mounds, snowflakes, and galaxies all organize themselves without a central plan. Each part follows local rules, and structure appears at scales far larger than any single component."},
+  {t:"Cellular automata",f:"Stephen Wolfram explored simple programs called cellular automata, where each cell's next state depends only on its neighbors. Some of these programs are complex enough to compute anything a full computer can."},
+  {t:"Boids",f:"Craig Reynolds' 1986 boids algorithm showed that realistic flocking comes from just three rules: don't crowd neighbors, steer toward the average heading, and steer toward the average position."},
+  {t:"Strange attractors",f:"Chaotic systems often settle into beautiful geometric shapes called strange attractors. The Lorenz attractor, discovered while modeling weather, looks like a butterfly and never repeats the same path twice."},
+  {t:"Swarm intelligence",f:"Ant colonies solve complex optimization problems without any ant knowing the big picture. Each ant follows simple chemical signals. Computer scientists now use ant colony algorithms to route data through networks."},
+  {t:"The edge of chaos",f:"Complex systems often do their most interesting work at the boundary between order and randomness. Too much order is frozen. Too much chaos is noise. Life thrives in between."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,18000);
+
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();cycleFact();}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

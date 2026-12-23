@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galaxy</title>
+<style>
+:root{--bg:#010208;--panel:rgba(6,12,30,.9);--text:#dce4f4;--muted:#7888ab;--accent:#aab8ff;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s;z-index:1}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s;z-index:1}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s;z-index:1}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Galaxy</h1>
+  <p>A spiral galaxy with thousands of stars, gas clouds, and dust lanes, slowly turning in deep space.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">The Milky Way</h2>
+  <p id="fact">Our home galaxy is a barred spiral about 100,000 light-years across, containing roughly 200 billion stars. The Sun orbits the center once every 230 million years.</p>
+</div>
+<div id="help">Click: new galaxy &nbsp; Space: next fact &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Galaxy parameters
+const NUM_STARS=4000;
+const NUM_DUST=800;
+const NUM_HII=200; // bright nebulae
+const NUM_ARMS=2;
+
+let stars=[],dust=[],hii=[],bgStars=[];
+
+function rand(min,max){return min+Math.random()*(max-min);}
+
+function generateGalaxy(){
+  stars=[];dust=[];hii=[];bgStars=[];
+
+  const armTightness=0.4+Math.random()*0.3;
+  const armSpread=0.15+Math.random()*0.1;
+  const tilt=0.3+Math.random()*0.4; // perspective tilt
+  const numArms=NUM_ARMS+Math.floor(Math.random()*2);
+
+  // Core and arm stars
+  for(let i=0;i<NUM_STARS;i++){
+    const isCore=Math.random()<0.25;
+    let r,theta;
+
+    if(isCore){
+      r=Math.random()*0.15;
+      theta=Math.random()*Math.PI*2;
+    } else {
+      const arm=Math.floor(Math.random()*numArms);
+      r=0.05+Math.random()*0.45;
+      theta=arm*(Math.PI*2/numArms)+r*armTightness*Math.PI*2+rand(-armSpread,armSpread);
+    }
+
+    // Spiral displacement
+    const dx=rand(-0.03,0.03);
+    const dy=rand(-0.01,0.01);
+
+    // Color: core=yellow/white, arms=blue/white
+    let hue,sat,lum;
+    if(isCore||r<0.1){
+      hue=30+Math.random()*30;
+      sat=30+Math.random()*40;
+      lum=70+Math.random()*30;
+    } else {
+      const rnd=Math.random();
+      if(rnd<0.3){hue=200+Math.random()*40;sat=40+Math.random()*30;lum=70+Math.random()*30;} // blue
+      else if(rnd<0.5){hue=0+Math.random()*20;sat=40+Math.random()*30;lum=65+Math.random()*25;} // red giants
+      else{hue=40+Math.random()*20;sat=10+Math.random()*20;lum=75+Math.random()*25;} // white/yellow
+    }
+
+    const size=isCore?(0.5+Math.random()*1.5):(0.5+Math.random()*2);
+
+    stars.push({r,theta,dx,dy,hue,sat,lum,size,tilt,twinkle:Math.random()*10});
+  }
+
+  // Dust lanes (dark)
+  for(let i=0;i<NUM_DUST;i++){
+    const arm=Math.floor(Math.random()*numArms);
+    const r=0.08+Math.random()*0.4;
+    const theta=arm*(Math.PI*2/numArms)+r*armTightness*Math.PI*2+rand(-armSpread*0.5,armSpread*0.5);
+    dust.push({r,theta,size:3+Math.random()*8,alpha:0.1+Math.random()*0.2,tilt});
+  }
+
+  // HII regions (bright pink/blue nebulae in arms)
+  for(let i=0;i<NUM_HII;i++){
+    const arm=Math.floor(Math.random()*numArms);
+    const r=0.1+Math.random()*0.35;
+    const theta=arm*(Math.PI*2/numArms)+r*armTightness*Math.PI*2+rand(-armSpread*0.3,armSpread*0.3);
+    const isPink=Math.random()<0.6;
+    hii.push({
+      r,theta,
+      size:4+Math.random()*12,
+      hue:isPink?330+Math.random()*20:200+Math.random()*30,
+      alpha:0.03+Math.random()*0.06,
+      tilt
+    });
+  }
+
+  // Background stars
+  for(let i=0;i<300;i++){
+    bgStars.push({x:Math.random(),y:Math.random(),b:0.2+Math.random()*0.6,s:0.5+Math.random()*1,tw:Math.random()*10});
+  }
+}
+
+let rotation=0;
+const ROTATION_SPEED=0.00008;
+
+function projectStar(r,theta,tilt){
+  const x=r*Math.cos(theta);
+  const y=r*Math.sin(theta)*tilt;
+  return{x,y};
+}
+
+function render(t){
+  ctx.fillStyle='#010208';
+  ctx.fillRect(0,0,W,H);
+
+  const cx=W/2,cy=H/2;
+  const scale=Math.min(W,H)*0.9;
+
+  // Background stars
+  for(const s of bgStars){
+    const alpha=s.b*(0.5+0.5*Math.sin(t*0.001+s.tw));
+    ctx.fillStyle=`rgba(180,190,220,${alpha})`;
+    ctx.fillRect(s.x*W,s.y*H,s.s,s.s);
+  }
+
+  // Core glow
+  const coreGrad=ctx.createRadialGradient(cx,cy,0,cx,cy,scale*0.15);
+  coreGrad.addColorStop(0,'rgba(255,240,200,0.25)');
+  coreGrad.addColorStop(0.3,'rgba(255,220,160,0.1)');
+  coreGrad.addColorStop(0.7,'rgba(200,180,140,0.03)');
+  coreGrad.addColorStop(1,'rgba(100,80,60,0)');
+  ctx.fillStyle=coreGrad;
+  ctx.beginPath();ctx.arc(cx,cy,scale*0.15,0,Math.PI*2);ctx.fill();
+
+  // HII regions
+  for(const h of hii){
+    const p=projectStar(h.r,h.theta+rotation,h.tilt);
+    const sx=cx+p.x*scale,sy=cy+p.y*scale;
+    const pulse=0.7+0.3*Math.sin(t*0.001+h.theta*5);
+    ctx.fillStyle=`hsla(${h.hue},60%,50%,${h.alpha*pulse})`;
+    ctx.beginPath();ctx.arc(sx,sy,h.size,0,Math.PI*2);ctx.fill();
+  }
+
+  // Dust lanes
+  for(const d of dust){
+    const p=projectStar(d.r,d.theta+rotation,d.tilt);
+    const sx=cx+p.x*scale,sy=cy+p.y*scale;
+    ctx.fillStyle=`rgba(2,3,8,${d.alpha})`;
+    ctx.beginPath();ctx.arc(sx,sy,d.size,0,Math.PI*2);ctx.fill();
+  }
+
+  // Stars
+  for(const s of stars){
+    const p=projectStar(s.r,s.theta+rotation+s.dx,s.tilt);
+    const sx=cx+p.x*scale+s.dy*scale;
+    const sy=cy+p.y*scale;
+
+    const twinkle=0.5+0.5*Math.sin(t*0.003+s.twinkle);
+    const alpha=0.4+twinkle*0.6;
+
+    ctx.fillStyle=`hsla(${s.hue},${s.sat}%,${s.lum}%,${alpha})`;
+    ctx.beginPath();ctx.arc(sx,sy,s.size*twinkle,0,Math.PI*2);ctx.fill();
+
+    // Bright star glow
+    if(s.size>1.5&&twinkle>0.7){
+      ctx.fillStyle=`hsla(${s.hue},${s.sat}%,${s.lum}%,${alpha*0.15})`;
+      ctx.beginPath();ctx.arc(sx,sy,s.size*3,0,Math.PI*2);ctx.fill();
+    }
+  }
+
+  rotation+=ROTATION_SPEED;
+}
+
+function loop(t){
+  render(t);
+  requestAnimationFrame(loop);
+}
+
+generateGalaxy();
+requestAnimationFrame(loop);
+
+cv.addEventListener('click',()=>{generateGalaxy();});
+
+const FACTS=[
+  {t:"The Milky Way",f:"Our home galaxy is a barred spiral about 100,000 light-years across, containing roughly 200 billion stars. The Sun orbits the center once every 230 million years."},
+  {t:"Spiral arms",f:"Spiral arms aren't fixed groups of stars. They're density waves, like traffic jams in space. Stars move in and out of the arms as they orbit. The arms mark where gas compresses and new stars ignite."},
+  {t:"Galactic center",f:"At the heart of the Milky Way sits Sagittarius A*, a supermassive black hole with the mass of four million Suns. It's 26,000 light-years away from us, hidden behind thick dust clouds."},
+  {t:"Dark matter",f:"Galaxies rotate too fast for the visible matter they contain. Something invisible provides the extra gravity. We call it dark matter, and it makes up about 85% of all matter in the universe."},
+  {t:"Hubble's discovery",f:"In 1924, Edwin Hubble proved that the Andromeda nebula was actually a separate galaxy far outside our own. Overnight, the known universe expanded from one galaxy to billions."},
+  {t:"Colliding galaxies",f:"The Milky Way and Andromeda galaxies are approaching each other at 110 km/s. In about 4.5 billion years they'll merge into a single elliptical galaxy. Despite the collision, almost no stars will actually hit each other."},
+  {t:"Star formation",f:"New stars are born in the dense gas clouds along spiral arms. Gravity compresses the gas until it's hot enough for nuclear fusion to ignite. A single cloud can birth thousands of stars at once."},
+  {t:"HII regions",f:"The bright pink and blue patches in spiral arms are HII regions: clouds of hydrogen gas lit up by hot young stars. The Orion Nebula is the nearest major HII region, 1,344 light-years away."},
+  {t:"Galactic halo",f:"Surrounding every spiral galaxy is a spherical halo of old stars and globular clusters. These are among the oldest objects in the universe, some nearly as old as the Big Bang itself."},
+  {t:"Galaxies everywhere",f:"The observable universe contains at least two trillion galaxies. Each one contains billions of stars. The total number of stars may exceed 10 to the 24th power, more than all the grains of sand on Earth."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,18000);
+
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();cycleFact();}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

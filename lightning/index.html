@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lightning</title>
+<style>
+:root{--bg:#04060e;--panel:rgba(6,12,30,.9);--text:#dce4f4;--muted:#7888ab;--accent:#88bbff;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s;z-index:1}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s;z-index:1}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s;z-index:1}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Lightning</h1>
+  <p>Branching bolts crack across a storm sky. Each strike follows the path of least resistance through charged air.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">How lightning forms</h2>
+  <p id="fact">Inside a thundercloud, collisions between ice crystals and hail separate electric charge. The top of the cloud becomes positive, the bottom negative. When the voltage difference is big enough, the air breaks down and conducts.</p>
+</div>
+<div id="help">Click: trigger a bolt &nbsp; Space: next fact &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Lightning bolt generation
+function generateBolt(x0,y0,x1,y1,detail,spread){
+  const pts=[{x:x0,y:y0},{x:x1,y:y1}];
+
+  for(let d=0;d<detail;d++){
+    const newPts=[pts[0]];
+    for(let i=1;i<pts.length;i++){
+      const a=pts[i-1],b=pts[i];
+      const mx=(a.x+b.x)/2+(Math.random()-0.5)*spread;
+      const my=(a.y+b.y)/2+(Math.random()-0.5)*spread*0.4;
+      newPts.push({x:mx,y:my},{x:b.x,y:b.y});
+    }
+    pts.length=0;
+    for(const p of newPts)pts.push(p);
+    spread*=0.5;
+  }
+  return pts;
+}
+
+class Bolt{
+  constructor(x,y,targetX,targetY){
+    this.segments=generateBolt(x,y,targetX||x+(Math.random()-0.5)*W*0.3,targetY||H*0.95,7,W*0.15);
+    this.branches=[];
+    this.birth=performance.now();
+    this.life=300+Math.random()*400;
+    this.flashes=1+Math.floor(Math.random()*3); // re-illumination strokes
+    this.flashInterval=50+Math.random()*60;
+    this.intensity=0.7+Math.random()*0.3;
+
+    // Generate branches
+    const numBranches=2+Math.floor(Math.random()*5);
+    for(let i=0;i<numBranches;i++){
+      const idx=Math.floor(this.segments.length*0.2+Math.random()*this.segments.length*0.5);
+      if(idx<this.segments.length){
+        const p=this.segments[idx];
+        const angle=Math.PI/2+(Math.random()-0.5)*1.2;
+        const len=50+Math.random()*150;
+        const bx=p.x+Math.cos(angle)*len*(Math.random()<0.5?1:-1);
+        const by=p.y+Math.sin(angle)*len;
+        this.branches.push(generateBolt(p.x,p.y,bx,by,4,len*0.3));
+      }
+    }
+  }
+
+  draw(t){
+    const age=t-this.birth;
+    if(age>this.life)return false;
+
+    // Flash envelope: initial bright flash, then re-strokes
+    let alpha=0;
+    const initialFlash=Math.max(0,1-age/80);
+    alpha=initialFlash;
+
+    for(let f=1;f<=this.flashes;f++){
+      const ft=f*this.flashInterval;
+      const fa=Math.max(0,1-Math.abs(age-ft)/40);
+      alpha=Math.max(alpha,fa*0.6);
+    }
+
+    // Final fade
+    const fade=Math.max(0,1-age/this.life);
+    alpha*=fade*this.intensity;
+
+    if(alpha<0.01)return age<this.life;
+
+    // Sky illumination
+    const skyAlpha=alpha*0.08;
+    ctx.fillStyle=`rgba(100,120,180,${skyAlpha})`;
+    ctx.fillRect(0,0,W,H*0.7);
+
+    // Ground illumination
+    const gndAlpha=alpha*0.04;
+    ctx.fillStyle=`rgba(80,90,120,${gndAlpha})`;
+    ctx.fillRect(0,H*0.85,W,H*0.15);
+
+    // Draw bolt layers: glow, medium, core
+    this.drawPath(this.segments,alpha*0.15,12,'rgba(100,140,255,');
+    this.drawPath(this.segments,alpha*0.4,4,'rgba(170,200,255,');
+    this.drawPath(this.segments,alpha*0.9,1.5,'rgba(230,240,255,');
+
+    // Branches (thinner)
+    for(const br of this.branches){
+      this.drawPath(br,alpha*0.1,6,'rgba(100,140,255,');
+      this.drawPath(br,alpha*0.3,2,'rgba(170,200,255,');
+      this.drawPath(br,alpha*0.6,0.8,'rgba(220,230,255,');
+    }
+
+    return true;
+  }
+
+  drawPath(pts,alpha,width,colorBase){
+    if(alpha<0.005)return;
+    ctx.strokeStyle=colorBase+alpha+')';
+    ctx.lineWidth=width;
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+    ctx.stroke();
+  }
+}
+
+let bolts=[];
+let nextBolt=0;
+
+function spawnBolt(x,y){
+  const startX=x||(W*0.1+Math.random()*W*0.8);
+  const startY=y||0;
+  bolts.push(new Bolt(startX,startY));
+}
+
+// Cloud system
+const clouds=[];
+for(let i=0;i<20;i++){
+  clouds.push({
+    x:Math.random()*W*1.5-W*0.25,
+    y:Math.random()*H*0.3,
+    w:200+Math.random()*400,
+    h:40+Math.random()*80,
+    speed:0.1+Math.random()*0.3,
+    alpha:0.15+Math.random()*0.2
+  });
+}
+
+// Rain
+const raindrops=[];
+for(let i=0;i<400;i++){
+  raindrops.push({
+    x:Math.random()*W,
+    y:Math.random()*H,
+    speed:8+Math.random()*12,
+    len:10+Math.random()*20,
+    alpha:0.05+Math.random()*0.1
+  });
+}
+
+function drawSky(){
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#0a0e18');
+  grad.addColorStop(0.5,'#101828');
+  grad.addColorStop(0.85,'#0d1420');
+  grad.addColorStop(1,'#060a14');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+}
+
+function drawClouds(t){
+  for(const c of clouds){
+    c.x+=c.speed;
+    if(c.x>W+c.w)c.x=-c.w;
+
+    const grad=ctx.createRadialGradient(c.x,c.y,0,c.x,c.y,c.w/2);
+    grad.addColorStop(0,`rgba(40,45,60,${c.alpha})`);
+    grad.addColorStop(0.5,`rgba(30,35,50,${c.alpha*0.7})`);
+    grad.addColorStop(1,'rgba(20,25,40,0)');
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.ellipse(c.x,c.y,c.w/2,c.h,0,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+function drawRain(){
+  ctx.strokeStyle='rgba(120,140,180,0.08)';
+  ctx.lineWidth=0.5;
+  for(const r of raindrops){
+    r.y+=r.speed;
+    r.x-=r.speed*0.1;
+    if(r.y>H){r.y=-r.len;r.x=Math.random()*W;}
+    ctx.beginPath();
+    ctx.moveTo(r.x,r.y);
+    ctx.lineTo(r.x+r.len*0.1,r.y+r.len);
+    ctx.stroke();
+  }
+}
+
+// Ground silhouette
+function drawGround(){
+  ctx.fillStyle='#060a14';
+  ctx.beginPath();
+  ctx.moveTo(0,H);
+  const baseY=H*0.9;
+  for(let x=0;x<=W;x+=4){
+    const hill=Math.sin(x*0.002)*H*0.02+Math.sin(x*0.005)*H*0.01;
+    ctx.lineTo(x,baseY+hill);
+  }
+  ctx.lineTo(W,H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function loop(t){
+  drawSky();
+  drawClouds(t);
+  drawRain();
+  drawGround();
+
+  // Auto-spawn bolts
+  if(t>nextBolt){
+    spawnBolt();
+    nextBolt=t+2000+Math.random()*6000;
+  }
+
+  // Draw and clean up bolts
+  bolts=bolts.filter(b=>b.draw(t));
+
+  requestAnimationFrame(loop);
+}
+
+nextBolt=performance.now()+500;
+requestAnimationFrame(loop);
+
+cv.addEventListener('click',e=>{spawnBolt(e.clientX,0);});
+
+const FACTS=[
+  {t:"How lightning forms",f:"Inside a thundercloud, collisions between ice crystals and hail separate electric charge. The top of the cloud becomes positive, the bottom negative. When the voltage difference is big enough, the air breaks down and conducts."},
+  {t:"Stepped leader",f:"A lightning bolt begins with an invisible stepped leader: a channel of ionized air that zigzags downward in 50-meter steps. Each step takes about a microsecond. The jagged path is why lightning looks branched."},
+  {t:"Return stroke",f:"When the stepped leader nears the ground, a streamer of positive charge reaches up to meet it. The moment they connect, a massive return stroke surges upward at a third the speed of light. That's the bright flash you see."},
+  {t:"Temperature",f:"The air inside a lightning channel reaches about 30,000 Kelvin, roughly five times hotter than the surface of the Sun. The explosive heating creates a shockwave we hear as thunder."},
+  {t:"Speed of sound",f:"Light from a lightning bolt arrives almost instantly. Sound travels about 340 meters per second. Count the seconds between flash and thunder, divide by three, and you have the distance in kilometers."},
+  {t:"Ball lightning",f:"Witnesses occasionally report glowing spheres that drift through the air during storms. Ball lightning has never been reliably reproduced in a lab, and its cause remains one of the genuine mysteries of atmospheric physics."},
+  {t:"Sprites and jets",f:"Above large thunderstorms, dim flashes called sprites shoot upward into the mesosphere, 50 to 90 km above the ground. Blue jets shoot from cloud tops. These were first photographed from aircraft in 1989."},
+  {t:"Ben Franklin",f:"In 1752, Benjamin Franklin flew a kite in a thunderstorm and drew sparks from a key tied to the string, proving that lightning is electrical. The experiment was extremely dangerous and killed at least one person who tried to repeat it."},
+  {t:"Lightning rods",f:"Franklin's invention channels lightning safely into the ground. The rod doesn't attract lightning from far away. It provides a preferred path once the stepped leader is already close, protecting the building beneath."},
+  {t:"Fulgurites",f:"When lightning strikes sand, it can fuse the grains into hollow glass tubes called fulgurites. Some are over 5 meters long. They preserve the branching shape of the electrical discharge in stone."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,18000);
+
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();cycleFact();}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Circles That Draw</title>
+<style>
+:root{--bg:#05060d;--panel:rgba(12,14,28,.88);--text:#e8ecf6;--muted:#8e9aba;--accent:#ffc857;--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:28vw;transition:opacity .8s}
+#title .k{font-size:clamp(11px,.85vw,14px);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+#title h1{font-size:clamp(22px,2.5vw,40px);font-weight:600;margin-top:.15em}
+#title p{color:var(--muted);font-size:clamp(13px,1.05vw,17px);margin-top:.45em;line-height:1.45}
+#live{position:fixed;left:3vw;bottom:5vh;font-size:clamp(14px,1.3vw,22px);color:var(--accent);font-variant-numeric:tabular-nums;transition:opacity .8s}
+#card{position:fixed;right:3vw;bottom:5vh;width:min(25vw,360px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,1.5vw,22px);transition:opacity .8s}
+#card p{font-size:clamp(12px,1vw,16px);color:var(--muted);line-height:1.5}
+.fade{opacity:0!important}
+#help{position:fixed;right:3vw;bottom:1.5vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><div class="k">Circles That Draw</div><h1 id="name"></h1><p id="how"></p></div>
+<div id="live"></div>
+<div id="card"><p id="fact"></p></div>
+<div id="help">Click or Space: next &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR,R,CX,CY;
+const ink=document.createElement('canvas'),ictx=ink.getContext('2d'); // drawing that stays
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+  ink.width=W*DPR;ink.height=H*DPR;ictx.setTransform(DPR,0,0,DPR,0,0);
+  R=Math.min(W*0.27,H*0.4);CX=W*0.5;CY=H*0.53;
+  if(scene&&scene.start)scene.start();
+}
+const TAU=Math.PI*2;
+const hsl=(h,s,l,a)=>`hsla(${h},${s}%,${l}%,${a==null?1:a})`;
+function rnd(a,b){return a+Math.random()*(b-a)}
+
+// ---------- Fourier shapes ----------
+function resample(pts,n){ // evenly spaced points around a closed polyline
+  const segs=[];let tot=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);segs.push([a,b,l]);tot+=l}
+  const out=[];let si=0,acc=0;for(let k=0;k<n;k++){const d=k*tot/n;while(acc+segs[si][2]<d){acc+=segs[si][2];si++}const [a,b,l]=segs[si],u=l?(d-acc)/l:0;out.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u])}
+  return out;
+}
+const SHAPES={
+  'a heart':()=>{const p=[];for(let i=0;i<200;i++){const t=i/200*TAU;p.push([16*Math.pow(Math.sin(t),3)/17,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/17])}return p},
+  'a star':()=>{const p=[];for(let i=0;i<10;i++){const a=-Math.PI/2+i*TAU/10,r=i%2?0.42:1;p.push([r*Math.cos(a),r*Math.sin(a)])}return p},
+  'the Keystone':()=>[[-0.62,-0.95],[0.62,-0.95],[0.95,-0.62],[0.68,0.95],[-0.68,0.95],[-0.95,-0.62]],
+  'pi':()=>[[-0.95,-0.75],[0.95,-0.75],[0.95,-0.5],[0.45,-0.5],[0.45,0.6],[0.6,0.85],[0.35,0.95],[0.2,0.7],[0.2,-0.5],[-0.3,-0.5],[-0.35,0.3],[-0.55,0.95],[-0.8,0.85],[-0.6,0.3],[-0.55,-0.5],[-0.95,-0.5]],
+  'a music note':()=>{const p=[];for(let i=0;i<=40;i++){const t=i/40*TAU;p.push([-0.3+0.38*Math.cos(t),0.62+0.26*Math.sin(t)])}return [[0.08,0.62],[0.08,-0.95],[0.55,-0.6],[0.55,-0.42],[0.2,-0.66],[0.2,0.62],...p.reverse().slice(0,40)]},
+};
+function dft(pts){const N=pts.length,out=[];for(let k=0;k<N;k++){let re=0,im=0;for(let n=0;n<N;n++){const a=-TAU*k*n/N;re+=pts[n][0]*Math.cos(a)-pts[n][1]*Math.sin(a);im+=pts[n][0]*Math.sin(a)+pts[n][1]*Math.cos(a)}re/=N;im/=N;const f=k<=N/2?k:k-N;out.push({f,amp:Math.hypot(re,im),ph:Math.atan2(im,re)})}return out.sort((a,b)=>b.amp-a.amp)}
+
+const scenes=[
+{name:'Times Tables on a Circle',
+ how:'200 dots around a circle. Each dot n gets a line to dot n times the multiplier. Watch the multiplier creep up.',
+ facts:['Multiply by 2 and the lines outline a cardioid, the heart shape you see when light reflects inside a coffee mug.','Multiply by 3 and you get a nephroid, which means kidney shape. By 4 it has three lobes. The pattern always has one fewer lobe than the multiplier.','This idea is called modular arithmetic: when you pass 200, you wrap around and keep counting, like hours on a clock.'],
+ start(){this.k=2+Math.floor(Math.random()*30);ictx.clearRect(0,0,W,H)},
+ frame(dt,t){
+  this.k+=dt*0.045;if(this.k>51)this.k=2;
+  const N=200,k=this.k;
+  ctx.lineWidth=1;
+  for(let n=0;n<N;n++){
+   const a1=n/N*TAU-Math.PI/2,a2=(n*k%N)/N*TAU-Math.PI/2;
+   ctx.strokeStyle=hsl((n/N*300+t*8)%360,80,62,.45);
+   ctx.beginPath();ctx.moveTo(CX+R*Math.cos(a1),CY+R*Math.sin(a1));ctx.lineTo(CX+R*Math.cos(a2),CY+R*Math.sin(a2));ctx.stroke();
+  }
+  ctx.strokeStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(CX,CY,R,0,TAU);ctx.stroke();
+  return 'Multiplier: '+k.toFixed(2);
+ }},
+{name:'Fourier Epicycles',
+ how:'Each circle spins at its own steady speed on the rim of the one before. Added up, the spinning circles draw a picture.',
+ facts:['Joseph Fourier showed in 1807 that any repeating wave can be built from simple sine waves. These circles are those sine waves.','Ancient astronomers used circles on circles, called epicycles, to predict where the planets would appear in the sky.','Your phone uses the same math to squeeze songs into MP3s and photos into JPEGs. It keeps the big circles and drops the tiny ones.'],
+ start(){const names=Object.keys(SHAPES);this.sname=names[(this.si=(this.si==null?Math.random()*names.length|0:this.si+1))%names.length];
+  this.coef=dft(resample(SHAPES[this.sname](),256)).slice(0,90);this.time=0;this.path=[];ictx.clearRect(0,0,W,H);this.loops=0},
+ frame(dt,t){
+  const sp=0.11;this.time+=dt*sp;
+  if(this.time>=1){this.time-=1;this.loops++;if(this.loops>=2){this.start();return}}
+  const s=R*0.92;let x=CX,y=CY;
+  for(let i=0;i<this.coef.length;i++){const c=this.coef[i],a=c.f*TAU*this.time+c.ph,r=c.amp*s;
+   if(i>0&&r>0.6){ctx.strokeStyle=`rgba(140,190,255,${Math.max(.06,.32-i*.004)})`;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.stroke()}
+   const nx=x+r*Math.cos(a),ny=y+r*Math.sin(a);
+   if(i>0){ctx.strokeStyle='rgba(200,225,255,.55)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(nx,ny);ctx.stroke()}
+   x=nx;y=ny;}
+  if(this.loops===0){const lp=this.path[this.path.length-1];if(lp){ictx.strokeStyle='#ffc857';ictx.lineWidth=2.5;ictx.lineCap='round';ictx.beginPath();ictx.moveTo(lp[0],lp[1]);ictx.lineTo(x,y);ictx.stroke()}this.path.push([x,y])}
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,3,0,TAU);ctx.fill();
+  return 'Drawing '+this.sname+' with '+this.coef.length+' circles';
+ }},
+{name:'Spirograph',
+ how:'A small wheel rolls around inside a big ring, and a pen in the wheel leaves a loop on every trip. The gear ratio decides the pattern.',
+ facts:['Denys Fisher, a British engineer, invented the Spirograph toy in 1965. The curves themselves, called hypotrochoids, were studied centuries earlier.','The pattern closes when the wheel has rolled a whole number of times around the ring. Divide the ring teeth by the wheel teeth and reduce the fraction to see how many loops you get.','Guilloche machines carve curves like these on banknotes and watch faces because they are very hard to copy by hand.'],
+ start(){const opts=[[96,52],[105,63],[96,36],[120,84],[84,30],[150,96],[105,40],[144,56]];const o=opts[Math.random()*opts.length|0];
+  this.Rt=o[0];this.rt=o[1];this.d=rnd(0.55,0.95);this.th=0;const g=(a,b)=>b?g(b,a%b):a;this.loops=this.rt/g(this.Rt,this.rt);this.prev=null;this.hue=rnd(0,360);ictx.clearRect(0,0,W,H)},
+ frame(dt,t){
+  const Rr=R*0.95,r=Rr*this.rt/this.Rt,d=r*this.d,end=TAU*this.loops;
+  const steps=Math.max(1,Math.round(dt*240));
+  for(let i=0;i<steps&&this.th<end+0.01;i++){
+   this.th+=dt*2.4/steps;
+   const th=this.th,cx=CX+(Rr-r)*Math.cos(th),cy=CY+(Rr-r)*Math.sin(th),ph=-(Rr-r)/r*th,px=cx+d*Math.cos(ph),py=cy+d*Math.sin(ph);
+   if(this.prev){ictx.strokeStyle=hsl((this.hue+th*6)%360,85,64,.9);ictx.lineWidth=1.6;ictx.beginPath();ictx.moveTo(this.prev[0],this.prev[1]);ictx.lineTo(px,py);ictx.stroke()}
+   this.prev=[px,py];this.cur={cx,cy,r,px,py,ph};
+  }
+  if(this.th>=end+0.01){this.hold=(this.hold||0)+dt;if(this.hold>6){this.hold=0;this.start()}}
+  const c=this.cur;if(c&&this.th<end){
+   ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(CX,CY,Rr,0,TAU);ctx.stroke();
+   ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(c.cx,c.cy,c.r,0,TAU);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(c.cx,c.cy);ctx.lineTo(c.px,c.py);ctx.stroke();
+   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(c.px,c.py,3.5,0,TAU);ctx.fill();}
+  return 'Ring '+this.Rt+' teeth, wheel '+this.rt+' teeth: '+this.loops+' loops';
+ }},
+{name:'Harmonograph',
+ how:'Pendulums swing the pen and the paper at right angles to each other. Friction slowly winds the drawing in toward the middle.',
+ facts:['Victorian parlors had harmonographs, tables with pendulums and a pen, invented around 1844 and credited to Hugh Blackburn.','When the two swings have a simple ratio like 2 to 3, the drawing repeats. A tiny mistuning makes it slowly turn, which is the twist you see here.','The same picture on an oscilloscope is called a Lissajous figure. Engineers use it to compare two signals.'],
+ start(){const r=[[1,2],[2,3],[3,4],[1,3],[3,5],[2,5],[1,1]][Math.random()*7|0];const b=rnd(2.2,2.8),dt_=()=>1+rnd(-0.006,0.006);
+  this.f=[b*r[0]*dt_(),b*r[1]*dt_(),b*r[0]*dt_(),b*r[1]*dt_()];this.p=[0,1,2,3].map(()=>rnd(0,TAU));this.a=rnd(0.45,0.7);
+  this.t=0;this.prev=null;this.hue=rnd(0,360);this.ratio=r;ictx.clearRect(0,0,W,H)},
+ frame(dt){
+  const steps=Math.max(1,Math.round(dt*700)),f=this.f,p=this.p,a=this.a;
+  for(let i=0;i<steps;i++){
+   this.t+=dt*4/steps;const t=this.t,dmp=Math.exp(-t*0.006);
+   const x=CX+R*0.95*dmp*(a*Math.sin(f[0]*t+p[0])+(1-a)*Math.sin(f[1]*t+p[1])),y=CY+R*0.95*dmp*(a*Math.sin(f[2]*t+p[2])+(1-a)*Math.sin(f[3]*t+p[3]));
+   if(this.prev){ictx.strokeStyle=hsl((this.hue+t*0.3)%360,70,66,.35);ictx.lineWidth=0.8;ictx.beginPath();ictx.moveTo(this.prev[0],this.prev[1]);ictx.lineTo(x,y);ictx.stroke()}
+   this.prev=[x,y];
+  }
+  if(this.t>300)this.start();
+  if(this.prev){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(this.prev[0],this.prev[1],3,0,TAU);ctx.fill()}
+  return 'Swing ratio '+this.ratio[0]+' to '+this.ratio[1]+', slightly out of tune';
+ }}
+];
+const SCENE_SECONDS=[150,60,75,75];
+let si=Math.random()*scenes.length|0,scene=null,sceneT=0,fi=0;
+resize();addEventListener('resize',resize);
+function setText(){
+  ['name','how','fact','live'].forEach(id=>document.getElementById(id).classList.add('fade'));
+  setTimeout(()=>{document.getElementById('name').textContent=scene.name;document.getElementById('how').textContent=scene.how;document.getElementById('fact').textContent=scene.facts[fi%scene.facts.length];
+   ['name','how','fact','live'].forEach(id=>document.getElementById(id).classList.remove('fade'))},500);
+}
+function go(i){si=i%scenes.length;scene=scenes[si];sceneT=0;fi=0;scene.start();setText()}
+go(si);
+setInterval(()=>{const c=document.getElementById('fact');c.classList.add('fade');setTimeout(()=>{fi++;c.textContent=scene.facts[fi%scene.facts.length];c.classList.remove('fade')},800)},22000);
+
+let last=performance.now(),liveLast='';
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;sceneT+=dt;
+  if(sceneT>SCENE_SECONDS[si])go(si+1);
+  ctx.clearRect(0,0,W,H);
+  ctx.drawImage(ink,0,0,W,H);
+  const live=scene.frame(dt,sceneT)||'';
+  if(live!==liveLast){document.getElementById('live').textContent=live;liveLast=live}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+cv.addEventListener('click',()=>go(si+1));
+document.addEventListener('keydown',e=>{
+  if(e.key===' '){e.preventDefault();go(si+1)}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),3000)}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

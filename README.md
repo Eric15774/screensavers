@@ -24,6 +24,7 @@ Each page is a full-screen science display that runs on its own. Every few secon
 | **Blue Marble Live** | The newest full-disk picture of Earth from the GOES-19 weather satellite, which NOAA posts every 10 minutes. The view drifts slowly, zooms in on Pennsylvania, and visits South America, the Pacific and Africa. Every few minutes it plays the last 24 hours as a time-lapse, so students can watch day and night sweep across the planet. Space or a click plays the time-lapse. | [Open](https://eric15774.github.io/screensavers/blue-marble/) |
 | **What's Alive in Pennsylvania** | Wild plant, animal and fungus sightings from the past week that people shared on iNaturalist across the state, research grade only (at least two people agree on what it is). Each photo fills the screen for about 16 seconds with its common and scientific name, the nearest town, how long ago it was seen, and the photographer's credit. A small map shows where. Sightings that just reached research grade move to the front of the line, and the page checks for them every 3 minutes. | [Open](https://eric15774.github.io/screensavers/whats-alive/) |
 | **Constellations** | A star map that tours the 88 constellations. | [Open](https://eric15774.github.io/screensavers/constellations/) |
+| **The Moon Tonight** | A big, detailed Moon showing tonight's real phase, worked out in the browser. Beside it: percent lit, the Moon's age, moonrise and moonset for Lenape Tech, where it is in the sky right now, its distance, and the dates of the next full and new moon. Every 4 minutes (or on a click) it plays a whole month of phases in about 36 seconds. Add `?lat=40.8&lon=-79.5` to the address to set another spot. | [Open](https://eric15774.github.io/screensavers/moon-tonight/) |
 
 ### Physics and chemistry
 
@@ -33,6 +34,7 @@ Each page is a full-screen science display that runs on its own. Every few secon
 | **Chart of the Nuclides** | Isotopes, half-lives and decay modes across the chart of the nuclides. | [Open](https://eric15774.github.io/screensavers/nuclides/) |
 | **The Element Hourglass** | All 118 elements fall one at a time through an hourglass in order of atomic number, piling up in the bottom bulb. As each one passes the neck, a card shows its mass, state, melting point, discovery and uses, with notes at milestones like the start of each period, the lanthanides and the transuranium elements. When the last one lands, the glass flips and starts over. | [Open](https://eric15774.github.io/screensavers/element-hourglass/) |
 | **SI Units and Prefixes** | The SI base units, derived units and metric prefixes. | [Open](https://eric15774.github.io/screensavers/si-units/) |
+| **Chladni Plate** | Thousands of grains of sand on a vibrating square plate. Sand bounces off the parts that move and collects on the nodes, the lines that stay still, drawing a new standing wave pattern every 28 seconds. Cards cover nodes, resonance, Ernst Chladni, Sophie Germain and how guitar makers use the patterns. | [Open](https://eric15774.github.io/screensavers/chladni/) |
 
 ### Engineering and technology
 
@@ -43,6 +45,7 @@ Each page is a full-screen science display that runs on its own. Every few secon
 | **Where Our Units Came From** | 24 everyday and odd units, from the inch and the furlong to horsepower, psi, the BTU and the decibel. Each one gives its origin, its exact modern definition and where you will run into it. Pairs well with the SI Units screensaver. | [Open](https://eric15774.github.io/screensavers/units-history/) |
 | **The Grid's Heartbeat** | Great Britain's power grid frequency, live from the grid operator's data every 15 seconds. When demand runs ahead of supply the frequency sags below 50 Hz, and when supply runs ahead it rises. Three-phase AC waves, drawn as if under a 50 Hz strobe light, creep forward when the grid runs fast and slip back when it runs slow, and captions explain what each change means. | [Open](https://eric15774.github.io/screensavers/grid-frequency/) |
 | **Whisper Radio** | WSPR (Weak Signal Propagation Reporter) amateur radio beacons around the world, sending a few watts or less. Each report of one station hearing another is drawn as a glowing great-circle arc, colored by band, on a world map with night shaded. It plays about 8 minutes behind real time and shows how many stations were heard and the longest path. | [Open](https://eric15774.github.io/screensavers/wspr/) |
+| **Mechanisms in Motion** | Blueprint-style animations of seven classic mechanisms: crank and slider, Scotch yoke, Geneva drive, Chebyshev lambda linkage, Watt's linkage, a planetary gear set and a cam and follower. Each one says how it works and where students will see it, from truck air compressors to automatic transmissions and camshafts. | [Open](https://eric15774.github.io/screensavers/mechanisms/) |
 
 ### Math and patterns
 
@@ -52,6 +55,7 @@ Each page is a full-screen science display that runs on its own. Every few secon
 | **Laws, Rules and Paradoxes** | 52 laws of nature, rules of thumb and paradoxes in alphabetical order, so Archimedes' principle sits next to the Abilene paradox and Murphy's law sits next to Mendel. Color tags show which kind each one is. | [Open](https://eric15774.github.io/screensavers/laws-and-paradoxes/) |
 | **Fractals and Chaos** | Eight live animations: a Mandelbrot zoom to 100,000×, the chaos game building a Sierpinski triangle, the Barnsley fern, the Koch snowflake, three double pendulums drifting apart, the Lorenz butterfly, the logistic map's road to chaos, and a growing fractal tree. | [Open](https://eric15774.github.io/screensavers/fractals-and-chaos/) |
 | **Fractal Drift** | A calm, wordless version of Fractals and Chaos. Each scene fills the screen and runs for about a minute and a half before fading slowly to the next: an endless Mandelbrot zoom, a Julia set that slowly changes shape, a drifting strange attractor, the Lorenz butterfly, 140 double pendulums that start together and spread apart, the chaos game, the Barnsley fern, and a fractal tree in a breeze. | [Open](https://eric15774.github.io/screensavers/fractal-drift/) |
+| **Circles That Draw** | Four scenes where circles make pictures: times tables on a circle (the multiplier creeps up and the cardioid turns into new shapes), Fourier epicycles drawing a heart, a star, the Keystone and more, a spirograph with real gear ratios, and a harmonograph that slowly winds in. | [Open](https://eric15774.github.io/screensavers/circles-that-draw/) |
 
 ## Using them in a classroom
 
@@ -82,6 +86,8 @@ The pages are built to run all day. The live pages reload themselves every few h
 - **Blue Marble:** NOAA posts a new GOES-19 picture every 10 minutes. The satellite sits over the equator almost straight south of Philadelphia, so Pennsylvania is near the top edge of the disk. At night the GeoColor images show city lights and clouds in blue-gray.
 - **What's Alive:** Sightings come from the public. The page shows only research grade ones, which other iNaturalist users have looked at and agreed on, so a sighting can take from a few hours to a couple of days to appear. It skips sightings marked as dead, but one that nobody marked could still show up. Each photo belongs to the person credited on screen.
 - **Grid frequency:** The data is for Great Britain, which runs at 50 Hz. The U.S. grid runs at 60 Hz and works the same way. If the feed cannot be reached, the waves dim and the caption says it is waiting.
+- **The Moon Tonight:** The phase, rise and set times come from simplified formulas for the Moon's orbit, good to within a few minutes. The page needs no internet data after it loads.
+- **Name Picker:** Class lists are saved in that browser on that computer only. They are never sent anywhere, and another computer will not see them.
 - **Whisper Radio:** The page asks wspr.live for new reports every 2 minutes, well under that site's limit, so a whole school sharing one connection is fine.
 
 ## Data sources
@@ -133,6 +139,12 @@ blue-marble/        Blue Marble Live
 whats-alive/        What's Alive in Pennsylvania
 grid-frequency/     The Grid's Heartbeat
 wspr/               Whisper Radio
+name-picker/        Name Picker and Groups
+moon-tonight/       The Moon Tonight
+chladni/            Chladni Plate
+mechanisms/         Mechanisms in Motion
+circles-that-draw/  Circles That Draw
+touchdown/          Touchdown
 ```
 
 To add a new screensaver, make a new folder with an `index.html` in it, then add a card for it on the home page and a row in the tables above.

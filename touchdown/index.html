@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Touchdown: Land on Other Worlds</title>
+<style>
+:root{--text:#e8ecf6;--muted:#a6b1cc;--accent:#ffc857;--panel:rgba(8,12,24,.72);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden;user-select:none}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;left:2.5vw;top:2.5vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-variant-numeric:tabular-nums;font-size:clamp(13px,1.05vw,17px);line-height:1.6;min-width:min(22vw,260px)}
+#hud .w{font-size:clamp(18px,1.6vw,26px);font-weight:600}
+#hud .g{color:var(--accent);margin-bottom:.3em}
+#hud .r{display:flex;justify-content:space-between;gap:1.2em}
+#hud .r span:first-child{color:var(--muted)}
+.bad{color:#ff8a7a}.ok{color:#8ef0b0}
+#bar{height:7px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:.4em;overflow:hidden}#bar div{height:100%;background:var(--accent)}
+#fact{position:fixed;right:2.5vw;top:2.5vh;width:min(28vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#fact b{color:var(--text)}
+#msg{position:fixed;left:0;right:0;top:34vh;text-align:center;pointer-events:none}
+#msg h2{font-size:clamp(30px,4vw,64px);font-weight:700;text-shadow:0 2px 20px rgba(0,0,0,.6)}
+#msg p{color:var(--muted);font-size:clamp(14px,1.3vw,20px);margin-top:.4em;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+#score{position:fixed;left:0;right:0;top:2.5vh;text-align:center;font-size:clamp(14px,1.2vw,20px);color:var(--muted);pointer-events:none}
+#score b{color:var(--accent)}
+#help{position:fixed;left:0;right:0;bottom:1.5vh;text-align:center;color:var(--muted);font-size:12px;opacity:.75}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<div id="fact"></div>
+<div id="score"></div>
+<div id="msg"></div>
+<div id="help">Left and Right arrows: tilt &nbsp; Up arrow: fire engine &nbsp; Touch: left or right side tilts, middle fires &nbsp; F: full screen &nbsp; Autopilot takes over after 30 seconds idle</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+resize();addEventListener('resize',resize);
+const TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// Real surface gravity in m/s^2. drag is a made-up air factor for worlds with air.
+const WORLDS=[
+ {name:'The Moon',g:1.62,drag:0,sky:['#000','#05060c'],ground:['#8c8b88','#3d3c3b'],rough:0.55,body:{kind:'earth'},
+  fact:'<b>1.62 m/s²</b>, about one sixth of Earth\'s. Apollo landers came down this way in 1969 to 1972, with the astronaut flying the last few hundred feet by hand.'},
+ {name:'Mars',g:3.71,drag:0.0016,sky:['#c9926a','#e7c39c'],ground:['#b5643a','#5c2c18'],rough:0.6,body:{kind:'sun',r:0.012},
+  fact:'<b>3.71 m/s²</b>, about three eighths of Earth\'s. The air is too thin to slow a lander much, so rovers like Perseverance used a parachute, then rockets.'},
+ {name:'Titan',g:1.35,drag:0.012,sky:['#a8742c','#d9a45a'],ground:['#6d4a22','#2e1e0c'],rough:0.4,body:{kind:'none'},
+  fact:'<b>1.35 m/s²</b>. Saturn\'s moon Titan has air thicker than Earth\'s and an orange haze that hides Saturn from the ground. The Huygens probe landed there in 2005 on a parachute.'},
+ {name:'Mercury',g:3.70,drag:0,sky:['#000','#080808'],ground:['#7d7468','#33302b'],rough:0.6,body:{kind:'sun',r:0.04},
+  fact:'<b>3.70 m/s²</b>, almost the same as Mars even though Mercury is smaller, because it is mostly dense iron. The Sun looks about three times bigger from there.'},
+ {name:'Europa',g:1.31,drag:0,sky:['#000','#03040a'],ground:['#d8d2c4','#7f7768'],rough:0.35,body:{kind:'jupiter'},
+  fact:'<b>1.31 m/s²</b>. Jupiter\'s moon Europa is covered in ice, with a salty ocean underneath. Jupiter fills a huge part of its sky.'},
+ {name:'Ceres',g:0.28,drag:0,sky:['#000','#030303'],ground:['#5d5a57','#262524'],rough:0.5,body:{kind:'sun',r:0.006},
+  fact:'<b>0.28 m/s²</b>, about one thirty-fifth of Earth\'s. Ceres is the largest body in the asteroid belt. A dropped pencil would take about 3 seconds to fall one meter.'}
+];
+const THRUST=5.2,TURN=1.8,FUEL=45,WORLD_W=420;
+let wi=0,world,terrain,pads,ship,parts=[],state,score=0,landings=0,stateT=0,auto=false,lastInput=performance.now(),camScale,stars=[];
+const keys={};
+
+function makeTerrain(){
+  const n=129,h=new Array(n).fill(0);h[0]=rnd(20,70);h[n-1]=rnd(20,70);
+  (function md(a,b,sp){if(b-a<2)return;const m=(a+b)>>1;h[m]=(h[a]+h[b])/2+rnd(-1,1)*sp;md(a,m,sp*world.rough);md(m,b,sp*world.rough)})(0,n-1,70);
+  const dx=WORLD_W/(n-1);
+  // two flat pads: a wide easy one (x2) and a narrow hard one (x5)
+  const pw=[[10,2],[5,5]];pads=[];
+  const used=[];
+  for(const [cells,mult] of pw){let s;for(let k=0;k<60;k++){s=Math.floor(rnd(8,n-cells-8));if(used.every(([a,b])=>s+cells+6<a||s>b+6))break}
+    used.push([s,s+cells]);const y=Math.max(8,Math.min(...h.slice(s,s+cells+1)));for(let i=s;i<=s+cells;i++)h[i]=y;
+    pads.push({x0:s*dx,x1:(s+cells)*dx,y,mult})}
+  for(let i=0;i<n;i++)h[i]=Math.max(4,h[i]);
+  terrain={h,dx};
+}
+const groundAt=x=>{x=clamp(x,0,WORLD_W-0.001);const i=Math.floor(x/terrain.dx),u=x/terrain.dx-i;return terrain.h[i]*(1-u)+terrain.h[i+1]*u};
+function startWorld(i){
+  wi=(i+WORLDS.length)%WORLDS.length;world=WORLDS[wi];makeTerrain();
+  ship={x:rnd(30,80),y:Math.min(250,H*0.86/(W/WORLD_W)),vx:rnd(6,14),vy:rnd(-4,0),a:0,fuel:FUEL,thr:0};
+  if(Math.random()<0.5){ship.x=WORLD_W-ship.x;ship.vx=-ship.vx}
+  parts=[];state='fly';stateT=0;msg('');
+  document.getElementById('fact').innerHTML='<div style="color:var(--accent);font-weight:600;margin-bottom:.3em">'+world.name+'</div>'+world.fact;
+  stars=[];for(let k=0;k<220;k++)stars.push([Math.random(),Math.random()*0.8,Math.random()*1.4+0.3]);
+}
+function msg(h,p){document.getElementById('msg').innerHTML=h?'<h2>'+h+'</h2><p>'+(p||'')+'</p>':''}
+
+// ---- autopilot: aims for a pad, slows down, comes in upright ----
+function autopilot(dt){
+  const s=ship,pad=pads.reduce((b,p)=>{const c=(p.x0+p.x1)/2,cb=(b.x0+b.x1)/2;return Math.abs(c-s.x)/p.mult<Math.abs(cb-s.x)/b.mult?p:b});
+  const px=(pad.x0+pad.x1)/2,alt=s.y-Math.max(groundAt(s.x),pad.y),dxp=px-s.x,over=Math.abs(dxp)<(pad.x1-pad.x0)*0.3;
+  const g=world.g;
+  const vxd=clamp(dxp*0.12,-12,12),axn=clamp((vxd-s.vx)*0.8,-THRUST*0.7,THRUST*0.7);
+  let vyd=over?-clamp(alt*0.18,0.9,14):(alt>45?-clamp((alt-45)*0.2,0,10):clamp((45-alt)*0.3,0,6));
+  const ayn=(vyd-s.vy)*1.6+g;
+  let want=Math.atan2(axn,Math.max(0.5,ayn));if(alt<6)want=0;want=clamp(want,-0.7,0.7);
+  const da=clamp(want-s.a,-TURN*dt,TURN*dt);s.a+=da;
+  const need=Math.max(0,ayn)/Math.max(0.2,Math.cos(s.a));
+  return clamp(need/THRUST,0,1);
+}
+
+function step(dt){
+  const s=ship;
+  if(state==='fly'){
+    let thr=0;
+    if(auto)thr=autopilot(dt);
+    else{if(keys.ArrowLeft)s.a-=TURN*dt;if(keys.ArrowRight)s.a+=TURN*dt;s.a=clamp(s.a,-1.4,1.4);if(keys.ArrowUp)thr=1}
+    if(s.fuel<=0)thr=0;
+    s.thr=thr;s.fuel=Math.max(0,s.fuel-thr*dt);
+    const ax=THRUST*thr*Math.sin(s.a),ay=THRUST*thr*Math.cos(s.a)-world.g,sp=Math.hypot(s.vx,s.vy);
+    s.vx+=(ax-world.drag*s.vx*sp)*dt;s.vy+=(ay-world.drag*s.vy*sp)*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+    if(s.x<0){s.x=0;s.vx=Math.abs(s.vx)*0.5}if(s.x>WORLD_W){s.x=WORLD_W;s.vx=-Math.abs(s.vx)*0.5}
+    if(thr>0.05)for(let k=0;k<3;k++){const a=s.a+Math.PI+rnd(-0.25,0.25),v=rnd(8,16)*thr;parts.push({x:s.x-Math.sin(s.a)*3,y:s.y-Math.cos(s.a)*3,vx:s.vx+Math.sin(a)*v,vy:s.vy+Math.cos(a)*v,life:rnd(0.3,0.6),c:'fire'})}
+    // touchdown check on both feet
+    const feet=[[-3.4,-3.8],[3.4,-3.8]].map(([fx,fy])=>[s.x+fx*Math.cos(s.a)+fy*Math.sin(s.a),s.y-fx*Math.sin(s.a)+fy*Math.cos(s.a)]);
+    if(feet.some(([x,y])=>y<=groundAt(x))){
+      const pad=pads.find(p=>feet.every(([x])=>x>=p.x0&&x<=p.x1));
+      const okV=s.vy>-2.2,okH=Math.abs(s.vx)<1.2,okA=Math.abs(s.a)<0.14;
+      if(pad&&okV&&okH&&okA){
+        state='landed';landings++;const pts=Math.round((50+s.fuel*4)*pad.mult);score+=pts;s.vx=0;s.vy=0;s.thr=0;
+        msg('Touchdown on '+world.name,'Down at '+Math.abs(s.vy0||0).toFixed(1)+' m/s. '+pts+' points'+(pad.mult>2?' on the hard pad':'')+'.');
+      }else{
+        state='crashed';const why=!pad?'missed the flat pad':!okV?'came down too fast':!okH?'was sliding sideways':'was tilted too far';
+        msg('Crashed on '+world.name,'The lander '+why+'. Gravity here is '+world.g+' m/s².');
+        for(let k=0;k<140;k++){const a=rnd(0,TAU),v=rnd(2,22);parts.push({x:s.x,y:s.y,vx:Math.cos(a)*v,vy:Math.abs(Math.sin(a))*v,life:rnd(0.8,2),c:'boom'})}
+      }
+      stateT=0;
+    }
+    s.vy0=s.vy;
+  }else{stateT+=dt;if(stateT>4.5)startWorld(state==='landed'?wi+1:wi+(auto?1:0))}
+  for(const p of parts){p.vx*=0.98;p.vy-=world.g*dt*(p.c==='boom'?1:0.3);p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;if(p.y<groundAt(p.x)){p.y=groundAt(p.x);p.vy*=-0.3;p.vx*=0.6}}
+  parts=parts.filter(p=>p.life>0);
+}
+
+// ---- drawing ----
+function toScreen(x,y){return [x*camScale,H-y*camScale-H*0.02]}
+function drawBody(b){
+  if(b.kind==='earth'){const x=W*0.72,y=H*0.2,r=Math.min(W,H)*0.045;const g=ctx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.1,x,y,r);g.addColorStop(0,'#9fd3ff');g.addColorStop(0.6,'#2f6fd0');g.addColorStop(1,'#0b2a66');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+    ctx.fillStyle='rgba(90,160,80,.7)';ctx.beginPath();ctx.ellipse(x-r*0.2,y+r*0.05,r*0.35,r*0.2,0.5,0,TAU);ctx.fill();ctx.fillStyle='rgba(0,0,0,.55)';ctx.beginPath();ctx.arc(x+r*0.35,y,r,Math.PI*0.5,Math.PI*1.5,true);ctx.ellipse(x+r*0.35,y,r*0.6,r,0,Math.PI*1.5,Math.PI*0.5,true);ctx.fill()}
+  if(b.kind==='sun'){const x=W*0.78,y=H*0.16,r=Math.min(W,H)*b.r*2.4;const g=ctx.createRadialGradient(x,y,0,x,y,r*4);g.addColorStop(0,'rgba(255,250,230,1)');g.addColorStop(0.25,'rgba(255,240,200,.6)');g.addColorStop(1,'rgba(255,230,180,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*4,0,TAU);ctx.fill()}
+  if(b.kind==='saturn'){const x=W*0.7,y=H*0.22,r=Math.min(W,H)*0.07;ctx.fillStyle='rgba(240,210,150,.25)';ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.strokeStyle='rgba(240,215,160,.2)';ctx.lineWidth=r*0.18;ctx.beginPath();ctx.ellipse(x,y,r*2,r*0.45,-0.3,0,TAU);ctx.stroke()}
+  if(b.kind==='jupiter'){const x=W*0.66,y=H*0.3,r=Math.min(W,H)*0.28;ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.clip();
+    const cols=['#e8d6b8','#c99a6b','#efe2c8','#b98656','#e2cfae','#a87447','#eadbc0','#c59468'];for(let i=0;i<16;i++){ctx.fillStyle=cols[i%cols.length];ctx.fillRect(x-r,y-r+i*r/8,r*2,r/8+1)}
+    ctx.fillStyle='#b8553a';ctx.beginPath();ctx.ellipse(x+r*0.3,y+r*0.35,r*0.16,r*0.09,0,0,TAU);ctx.fill();
+    const sh=ctx.createLinearGradient(x-r,y,x+r,y);sh.addColorStop(0,'rgba(0,0,0,0)');sh.addColorStop(0.6,'rgba(0,0,0,.15)');sh.addColorStop(1,'rgba(0,0,0,.8)');ctx.fillStyle=sh;ctx.fillRect(x-r,y-r,r*2,r*2);ctx.restore()}
+}
+function draw(){
+  camScale=W/WORLD_W;
+  const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,world.sky[0]);sky.addColorStop(1,world.sky[1]);ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  if(world.sky[0]==='#000')for(const st of stars){ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(st[0]*W,st[1]*H,st[2],st[2])}
+  drawBody(world.body);
+  // ground
+  const gr=ctx.createLinearGradient(0,H*0.6,0,H);gr.addColorStop(0,world.ground[0]);gr.addColorStop(1,world.ground[1]);
+  ctx.beginPath();ctx.moveTo(0,H);for(let i=0;i<terrain.h.length;i++){const [x,y]=toScreen(i*terrain.dx,terrain.h[i]);ctx.lineTo(x,y)}ctx.lineTo(W,H);ctx.closePath();ctx.fillStyle=gr;ctx.fill();
+  for(const p of pads){const [x0,y]=toScreen(p.x0,p.y),[x1]=toScreen(p.x1,p.y);ctx.fillStyle='#ffc857';ctx.fillRect(x0,y-2,x1-x0,4);ctx.fillStyle='#ffc857';ctx.font='600 '+Math.max(12,camScale*5)+'px Segoe UI, system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('x'+p.mult,(x0+x1)/2,y+Math.max(16,camScale*7))}
+  // particles
+  for(const p of parts){const [x,y]=toScreen(p.x,p.y);ctx.fillStyle=p.c==='fire'?`rgba(255,${150+Math.random()*90|0},60,${Math.min(1,p.life*2)})`:`rgba(255,${120+Math.random()*120|0},40,${Math.min(1,p.life)})`;ctx.fillRect(x-1.5,y-1.5,3,3)}
+  // ship
+  if(state!=='crashed'){const s=ship,[sx,sy]=toScreen(s.x,s.y),k=camScale*2;ctx.save();ctx.translate(sx,sy);ctx.rotate(s.a);
+    ctx.strokeStyle='#cfd6e6';ctx.lineWidth=Math.max(1.2,k*0.35);
+    ctx.beginPath();ctx.moveTo(-1.1*k,0.6*k);ctx.lineTo(-1.8*k,1.9*k);ctx.moveTo(1.1*k,0.6*k);ctx.lineTo(1.8*k,1.9*k);ctx.moveTo(-2.2*k,1.9*k);ctx.lineTo(-1.4*k,1.9*k);ctx.moveTo(1.4*k,1.9*k);ctx.lineTo(2.2*k,1.9*k);ctx.stroke();
+    ctx.fillStyle='#d9a441';ctx.fillRect(-1.3*k,-0.2*k,2.6*k,1.1*k);
+    ctx.fillStyle='#dfe5f2';ctx.beginPath();ctx.moveTo(-1*k,-0.2*k);ctx.lineTo(-0.7*k,-1.5*k);ctx.lineTo(0.7*k,-1.5*k);ctx.lineTo(1*k,-0.2*k);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#1b2a4a';ctx.beginPath();ctx.arc(0,-0.85*k,0.32*k,0,TAU);ctx.fill();
+    ctx.fillStyle='#8a93a8';ctx.beginPath();ctx.moveTo(-0.45*k,0.9*k);ctx.lineTo(0.45*k,0.9*k);ctx.lineTo(0.6*k,1.4*k);ctx.lineTo(-0.6*k,1.4*k);ctx.closePath();ctx.fill();
+    ctx.restore();}
+}
+function hud(){
+  const s=ship,alt=Math.max(0,s.y-3.8-groundAt(s.x));
+  const cls=(ok)=>ok?'ok':'bad';
+  document.getElementById('hud').innerHTML='<div class="w">'+world.name+'</div><div class="g">Gravity '+world.g+' m/s²'+(world.drag?' (with air)':'')+'</div>'+
+   '<div class="r"><span>Altitude</span><span>'+alt.toFixed(0)+' m</span></div>'+
+   '<div class="r"><span>Falling speed</span><span class="'+cls(s.vy>-2.2)+'">'+(-s.vy).toFixed(1)+' m/s</span></div>'+
+   '<div class="r"><span>Sideways speed</span><span class="'+cls(Math.abs(s.vx)<1.2)+'">'+Math.abs(s.vx).toFixed(1)+' m/s</span></div>'+
+   '<div class="r"><span>Tilt</span><span class="'+cls(Math.abs(s.a)<0.14)+'">'+Math.round(Math.abs(s.a)*57.3)+'°</span></div>'+
+   '<div class="r"><span>Fuel</span><span>'+s.fuel.toFixed(0)+' s</span></div><div id="bar"><div style="width:'+(s.fuel/FUEL*100)+'%"></div></div>';
+  document.getElementById('score').innerHTML=(auto?'Autopilot is flying. Press an arrow key to take over. ':'')+'Score <b>'+score+'</b> &nbsp; Landings <b>'+landings+'</b>';
+}
+
+startWorld(Math.random()*WORLDS.length|0);
+let last=performance.now(),hudT=0;
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(!auto&&now-lastInput>30000)auto=true;
+  const n=4;for(let i=0;i<n;i++)step(dt/n);
+  draw();hudT+=dt;if(hudT>0.1){hudT=0;hud()}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function input(){lastInput=performance.now();if(auto){auto=false;score=0;landings=0}}
+document.addEventListener('keydown',e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)){e.preventDefault();input();keys[e.key===' '?'ArrowUp':e.key]=true}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+document.addEventListener('keyup',e=>{keys[e.key===' '?'ArrowUp':e.key]=false});
+function touch(e){e.preventDefault();input();keys.ArrowLeft=keys.ArrowRight=keys.ArrowUp=false;for(const t of (e.touches||[])){const x=t.clientX/W;if(x<0.33)keys.ArrowLeft=true;else if(x>0.67)keys.ArrowRight=true;else keys.ArrowUp=true}}
+cv.addEventListener('touchstart',touch,{passive:false});cv.addEventListener('touchmove',touch,{passive:false});cv.addEventListener('touchend',touch,{passive:false});
+cv.addEventListener('mousedown',e=>{input();const x=e.clientX/W;keys[x<0.33?'ArrowLeft':x>0.67?'ArrowRight':'ArrowUp']=true});
+addEventListener('mouseup',()=>{keys.ArrowLeft=keys.ArrowRight=keys.ArrowUp=false});
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),3000)}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

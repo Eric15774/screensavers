@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mechanisms in Motion</title>
+<style>
+:root{--bg:#06101f;--panel:rgba(8,18,36,.9);--text:#e8ecf6;--muted:#8fa3c4;--accent:#ffc857;--line:rgba(140,200,255,.18)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:34vw}
+#title .k{font-size:clamp(11px,.85vw,14px);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+#title h1{font-size:clamp(22px,2.6vw,42px);font-weight:600;margin-top:.15em;transition:opacity .6s}
+#title p{color:var(--muted);font-size:clamp(13px,1.05vw,17px);margin-top:.45em;line-height:1.45;transition:opacity .6s}
+#card{position:fixed;right:3vw;bottom:5vh;width:min(28vw,400px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,1.6vw,24px);transition:opacity .6s}
+#card h2{font-size:clamp(13px,1.05vw,17px);font-weight:600;color:var(--accent);margin-bottom:.45em}
+#card p{font-size:clamp(12px,1vw,16px);color:var(--muted);line-height:1.5}
+.fade{opacity:0!important}
+#help{position:fixed;right:3vw;bottom:1.5vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><div class="k">Mechanisms in Motion</div><h1 id="name"></h1><p id="how"></p></div>
+<div id="card"><h2>Where you see it</h2><p id="where"></p></div>
+<div id="help">Click or Space: next &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+resize();addEventListener('resize',resize);
+
+const BG='#06101f',LINE='rgba(150,205,255,.9)',FILL='rgba(110,170,240,.13)',DIM='rgba(150,205,255,.35)',GOLD='#ffc857';
+const TAU=Math.PI*2;
+let S=1,CX=0,CY=0; // scale and origin for the current scene
+const X=x=>CX+x*S, Y=y=>CY-y*S;
+function circ(x,y,r,fill,stroke,lw){ctx.beginPath();ctx.arc(X(x),Y(y),r*S,0,TAU);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1.6;ctx.stroke()}}
+function line(x1,y1,x2,y2,c,lw){ctx.beginPath();ctx.moveTo(X(x1),Y(y1));ctx.lineTo(X(x2),Y(y2));ctx.strokeStyle=c||LINE;ctx.lineWidth=lw||1.6;ctx.stroke()}
+function poly(pts,fill,stroke,lw){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1.6;ctx.stroke()}}
+function bar(x1,y1,x2,y2,w){ // a link drawn as a rounded bar
+  const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,nx=-dy/L*w/2,ny=dx/L*w/2,a=Math.atan2(-(dy),dx);
+  ctx.beginPath();
+  ctx.arc(X(x2),Y(y2),w/2*S,a-Math.PI/2,a+Math.PI/2);
+  ctx.arc(X(x1),Y(y1),w/2*S,a+Math.PI/2,a+Math.PI*1.5);
+  ctx.closePath();ctx.fillStyle=FILL;ctx.fill();ctx.strokeStyle=LINE;ctx.lineWidth=1.6;ctx.stroke();
+}
+function pin(x,y,r){circ(x,y,r||0.06,BG,LINE,1.6)}
+function ground(x,y,w){ // fixed pivot with hatching
+  w=w||0.5;poly([[x,y],[x-w/2,y-w*0.6],[x+w/2,y-w*0.6]],FILL,LINE);
+  line(x-w*0.7,y-w*0.6,x+w*0.7,y-w*0.6,DIM);
+  for(let i=0;i<6;i++){const xx=x-w*0.7+i*w*0.28;line(xx,y-w*0.6,xx-w*0.18,y-w*0.85,DIM,1)}
+  pin(x,y);
+}
+function trail(arr,c){if(arr.length<2)return;ctx.beginPath();arr.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.strokeStyle=c||'rgba(255,200,87,.6)';ctx.lineWidth=2;ctx.stroke()}
+function inter(ax,ay,ra,bx,by,rb,up){ // circle-circle intersection, pick upper (up=1) or lower
+  const dx=bx-ax,dy=by-ay,d=Math.hypot(dx,dy),a=(ra*ra-rb*rb+d*d)/(2*d),h=Math.sqrt(Math.max(0,ra*ra-a*a));
+  const mx=ax+a*dx/d,my=ay+a*dy/d;return up>0?[mx-h*dy/d,my+h*dx/d]:[mx+h*dy/d,my-h*dx/d];
+}
+// Gear with tooth centers at angle a+k*TAU/n. m = module (pitch radius = m*n/2). internal = teeth point inward.
+function gear(x,y,n,m,a,internal,fill){
+  const rp=m*n/2,ra=internal?rp-m:rp+m,rd=internal?rp+1.2*m:rp-1.2*m,p=TAU/n;
+  ctx.beginPath();
+  for(let k=0;k<n;k++){
+    const c=a+k*p,pts=[[rd,c-0.5*p],[rd,c-0.3*p],[ra,c-0.14*p],[ra,c+0.14*p],[rd,c+0.3*p]];
+    pts.forEach(([r,t],i)=>{const px=X(x+r*Math.cos(t)),py=Y(y+r*Math.sin(t));(k||i)?ctx.lineTo(px,py):ctx.moveTo(px,py)});
+  }
+  ctx.closePath();
+  if(internal){ctx.moveTo(X(x+rp+3*m),Y(y));ctx.arc(X(x),Y(y),(rp+3*m)*S,0,-TAU,true)}
+  ctx.fillStyle=fill||FILL;ctx.fill('evenodd');ctx.strokeStyle=LINE;ctx.lineWidth=1.4;ctx.stroke();
+}
+
+const scenes=[
+{name:'Crank and Slider',
+ how:'A spinning crank pushes a rod, and the rod slides a piston back and forth. It turns circles into straight-line motion, or the other way around.',
+ where:'Every piston engine, including the diesel in a truck. The air compressor that fills a truck\'s brake tanks uses one too.',
+ span:[-1.6,4.6,-1.3,1.3],
+ draw(t){const th=t*1.6,r=1,l=2.6,cx=0,cy=0;
+  const px=r*Math.cos(th),py=r*Math.sin(th),sx=px+Math.sqrt(l*l-py*py);
+  // cylinder
+  line(1.9,0.55,4.5,0.55,DIM);line(1.9,-0.55,4.5,-0.55,DIM);line(4.5,0.55,4.5,-0.55,DIM);
+  poly([[sx-0.35,0.5],[sx+0.6,0.5],[sx+0.6,-0.5],[sx-0.35,-0.5]],FILL,LINE);
+  circ(0,0,1.25,FILL,DIM);
+  bar(cx,cy,px,py,0.32);bar(px,py,sx,0,0.22);pin(px,py);pin(sx,0);ground(0,0,0.45);
+  this.tr.push([px,py]);if(this.tr.length>60)this.tr.shift();
+ },tr:[]},
+{name:'Scotch Yoke',
+ how:'A pin on a spinning wheel rides in a slot. The slot can only move side to side, so it slides in a perfect sine wave.',
+ where:'Valve actuators on pipelines, some air compressors, and old steam pumps.',
+ span:[-3.6,3.6,-2.7,1.6],
+ draw(t){const th=t*1.4,r=1,px=r*Math.cos(th),py=r*Math.sin(th);
+  circ(0,0,1.2,FILL,LINE);
+  // yoke follows px
+  poly([[px-0.15,1.25],[px+0.15,1.25],[px+0.15,-1.25],[px-0.15,-1.25]],null,LINE);
+  poly([[px-0.32,1.4],[px+0.32,1.4],[px+0.32,1.25],[px-0.32,1.25]],FILL,LINE);
+  poly([[px-0.32,-1.25],[px+0.32,-1.25],[px+0.32,-1.4],[px-0.32,-1.4]],FILL,LINE);
+  line(px-0.32,1.4,px-0.32,-1.4);line(px+0.32,1.4,px+0.32,-1.4);
+  bar(px+0.32,0,px+3.1,0,0.18);bar(px-0.32,0,px-3.1,0,0.18);
+  line(2.2,0.22,3.5,0.22,DIM);line(2.2,-0.22,3.5,-0.22,DIM);line(-2.2,0.22,-3.5,0.22,DIM);line(-2.2,-0.22,-3.5,-0.22,DIM);
+  bar(0,0,px,py,0.22);pin(px,py,0.09);pin(0,0);
+  // sine trace of slider position over time
+  this.tr.push(px);if(this.tr.length>220)this.tr.shift();
+  ctx.beginPath();this.tr.forEach((v,i)=>ctx[i?'lineTo':'moveTo'](X(v),Y(-1.75-(this.tr.length-1-i)*0.004)));ctx.strokeStyle='rgba(255,200,87,.5)';ctx.lineWidth=2;ctx.stroke();
+ },tr:[]},
+{name:'Geneva Drive',
+ how:'The wheel on the left turns smoothly. Once per turn its pin drops into a slot and flicks the star wheel a quarter turn, then a curved block locks it still.',
+ where:'Old movie projectors (one frame at a time), mechanical watches, and indexing tables that move a part to the next machine.',
+ span:[-1.9,3.4,-1.75,1.75],
+ draw(t){const N=4,a=1,c=a/Math.sin(Math.PI/N),beta=Math.PI/2-Math.PI/N,step=TAU/N,Gx=c,Gy=0,Rg=1.06,rl=0.62;
+  const tt=t*1.3,k=Math.floor((tt+Math.PI)/TAU),th=tt-TAU*k;
+  const slotAng=q=>Math.atan2(a*Math.sin(q),a*Math.cos(q)-c),entry=slotAng(-beta);
+  let dr;if(th<-beta)dr=-k*step;else if(th>beta)dr=-(k+1)*step;else{let d=slotAng(th)-entry;if(d>Math.PI)d-=TAU;dr=-k*step+d}
+  // driven star wheel with scallops
+  const pts=[];for(let i=0;i<=240;i++){const al=i/240*TAU;let qx=Gx+Rg*Math.cos(al),qy=Gy+Rg*Math.sin(al);
+   for(let j=0;j<N;j++){const md=entry+dr+(j+0.5)*step,sx=Gx+c*Math.cos(md),sy=Gy+c*Math.sin(md),dx=qx-sx,dy=qy-sy,dd=Math.hypot(dx,dy);if(dd<rl+0.03){qx=sx+dx/dd*(rl+0.03);qy=sy+dy/dd*(rl+0.03)}}
+   pts.push([qx,qy])}
+  poly(pts,FILL,LINE);
+  for(let j=0;j<N;j++){const sa=entry+dr+j*step,ux=Math.cos(sa),uy=Math.sin(sa),vx=-uy,vy=ux,w=0.075,r0=c-a-0.08,r1=Rg+0.05;
+   poly([[Gx+ux*r0+vx*w,Gy+uy*r0+vy*w],[Gx+ux*r1+vx*w,Gy+uy*r1+vy*w],[Gx+ux*r1-vx*w,Gy+uy*r1-vy*w],[Gx+ux*r0-vx*w,Gy+uy*r0-vy*w]],BG,LINE,1.2)}
+  pin(Gx,Gy,0.08);
+  // driver: locking disc with clearance cut, arm and pin
+  const lp=[],ccx=c*Math.cos(th),ccy=c*Math.sin(th),rc=Rg+0.05;
+  for(let i=0;i<=200;i++){const al=i/200*TAU;let qx=rl*Math.cos(al),qy=rl*Math.sin(al);const dx=qx-ccx,dy=qy-ccy,dd=Math.hypot(dx,dy);if(dd<rc){qx=ccx+dx/dd*rc;qy=ccy+dy/dd*rc}lp.push([qx,qy])}
+  circ(0,0,a+0.12,null,DIM,1);
+  poly(lp,'rgba(110,170,240,.22)',LINE);
+  const px=a*Math.cos(th),py=a*Math.sin(th);bar(0,0,px,py,0.2);pin(px,py,0.06);pin(0,0,0.08);
+ }},
+{name:'Chebyshev Lambda Linkage',
+ how:'Four bars and one turning crank. The gold tip traces a path with one long, nearly straight side, turning round motion into straight-line motion.',
+ where:'Pafnuty Chebyshev worked it out in the 1800s. His walking machine, shown at the 1878 Paris World\'s Fair, used linkages like it, and walking robots still do.',
+ span:[-1.8,4.6,-1.2,5.1],
+ draw(t){const th=t*1.5,A=[Math.cos(th),Math.sin(th)];
+  const B=inter(A[0],A[1],2.5,2,0,2.5,1),P=[A[0]+2*(B[0]-A[0]),A[1]+2*(B[1]-A[1])];
+  this.tr.push(P);if(this.tr.length>240)this.tr.shift();trail(this.tr);
+  line(0,0,2,0,DIM,1);
+  bar(2,0,B[0],B[1],0.18);bar(A[0],A[1],P[0],P[1],0.18);bar(0,0,A[0],A[1],0.22);
+  ground(0,0,0.45);ground(2,0,0.45);pin(A[0],A[1]);pin(B[0],B[1]);
+  circ(P[0],P[1],0.11,GOLD);
+ },tr:[]},
+{name:'Watt\'s Linkage',
+ how:'Two arms swing from opposite sides. The middle of the short link joining them moves almost straight up and down.',
+ where:'James Watt used it in 1784 to guide steam engine pistons. Today it keeps the rear axle of some cars and trucks centered under the body.',
+ span:[-3.0,3.0,-2.0,2.0],
+ draw(t){const al=0.42*Math.sin(t*1.2),O1=[-2.2,1],O2=[2.2,-1],L=2.2,A=[O1[0]+L*Math.cos(al),O1[1]+L*Math.sin(al)];
+  const B=inter(A[0],A[1],2,O2[0],O2[1],L,-1),M=[(A[0]+B[0])/2,(A[1]+B[1])/2];
+  this.tr.push(M);if(this.tr.length>300)this.tr.shift();trail(this.tr);
+  bar(O1[0],O1[1],A[0],A[1],0.2);bar(O2[0],O2[1],B[0],B[1],0.2);bar(A[0],A[1],B[0],B[1],0.26);
+  ground(O1[0],O1[1],0.45);ground(O2[0],O2[1],0.45);pin(A[0],A[1]);pin(B[0],B[1]);circ(M[0],M[1],0.1,GOLD);
+ },tr:[]},
+{name:'Planetary Gear Set',
+ how:'The sun gear in the middle turns three planet gears that roll around inside a fixed ring. The arm holding the planets turns slowly with lots of force.',
+ where:'Automatic transmissions, truck hub reductions, power drills and wind turbines. Here the arm turns once for every 3 turns of the sun.',
+ span:[-2.2,2.2,-2.2,2.2],
+ draw(t){const Sn=24,Pn=12,Rn=48,m=0.06,c=t*0.25,s=c*(1+Rn/Sn),rs=m*Sn/2,rpl=m*Pn/2,arm=rs+rpl;
+  if(this.rho===undefined){const phi=0,p=phi+Math.PI-Math.PI/Pn+(phi-0)*Sn/Pn;this.rho=phi-(TAU/Rn)*((phi-p)*Pn/TAU+0.5)}
+  gear(0,0,Rn,m,this.rho,true);
+  // carrier arm
+  for(let j=0;j<3;j++){const phi=c+j*TAU/3;bar(0,0,arm*Math.cos(phi),arm*Math.sin(phi),0.16)}
+  gear(0,0,Sn,m,s,false,'rgba(255,200,87,.16)');
+  for(let j=0;j<3;j++){const phi=c+j*TAU/3,p=phi+Math.PI-Math.PI/Pn+(phi-s)*Sn/Pn;gear(arm*Math.cos(phi),arm*Math.sin(phi),Pn,m,p,false);pin(arm*Math.cos(phi),arm*Math.sin(phi),0.07)}
+  pin(0,0,0.1);
+  // marks to show turning
+  const mx=Math.cos(s)*rs*0.55,my=Math.sin(s)*rs*0.55;circ(mx,my,0.05,GOLD);
+ }},
+{name:'Cam and Follower',
+ how:'An egg-shaped cam spins on a shaft. A follower rests on top and rises and falls as the bump comes around, then waits on the round part.',
+ where:'The camshaft in an engine opens each valve this way, at just the right moment in the four strokes.',
+ span:[-2.6,2.6,-1.7,2.9],
+ draw(t){const th=-t*1.3,base=0.9,lift=0.65;
+  const prof=a=>{const d=Math.atan2(Math.sin(a),Math.cos(a));return base+lift*Math.pow(Math.max(0,Math.cos(d)),3)};
+  const pts=[];let top=-9;for(let i=0;i<240;i++){const a=i/240*TAU,r=prof(a),x=r*Math.cos(a+th),y=r*Math.sin(a+th);pts.push([x,y]);if(Math.abs(x)<0.5&&y>top)top=y}
+  poly(pts,FILL,LINE);pin(0,0,0.12);circ(0,0,0.04,LINE);
+  // follower
+  poly([[-0.55,top],[0.55,top],[0.55,top+0.18],[-0.55,top+0.18]],'rgba(255,200,87,.2)',GOLD);
+  poly([[-0.16,top+0.18],[0.16,top+0.18],[0.16,top+1.4],[-0.16,top+1.4]],FILL,LINE);
+  line(-0.32,1.9,-0.32,2.75,DIM);line(0.32,1.9,0.32,2.75,DIM);
+  // lift graph
+  this.tr.push(top);if(this.tr.length>200)this.tr.shift();
+  ctx.beginPath();this.tr.forEach((v,i)=>ctx[i?'lineTo':'moveTo'](X(1.3+i*0.0065),Y(v)));ctx.strokeStyle='rgba(255,200,87,.5)';ctx.lineWidth=2;ctx.stroke();
+ },tr:[]}
+];
+
+let si=Math.random()*scenes.length|0,sceneStart=performance.now(),fadeT=0;
+const SCENE_SECONDS=24;
+function show(){
+  const sc=scenes[si];if(sc.tr)sc.tr.length=0;
+  ['name','how','where'].forEach(id=>document.getElementById(id).classList.add('fade'));
+  setTimeout(()=>{document.getElementById('name').textContent=sc.name;document.getElementById('how').textContent=sc.how;document.getElementById('where').textContent=sc.where;
+    ['name','how','where'].forEach(id=>document.getElementById(id).classList.remove('fade'))},400);
+}
+function next(){si=(si+1)%scenes.length;sceneStart=performance.now();show()}
+show();
+
+function frame(now){
+  const t=(now-sceneStart)/1000;if(t>SCENE_SECONDS)next();
+  ctx.fillStyle=BG;ctx.fillRect(0,0,W,H);
+  // faint blueprint grid
+  ctx.strokeStyle='rgba(120,180,255,.05)';ctx.lineWidth=1;const g=Math.max(30,Math.min(W,H)/24);
+  ctx.beginPath();for(let x=(W/2)%g;x<W;x+=g){ctx.moveTo(x,0);ctx.lineTo(x,H)}for(let y=(H/2)%g;y<H;y+=g){ctx.moveTo(0,y);ctx.lineTo(W,y)}ctx.stroke();
+  const sc=scenes[si],[x0,x1,y0,y1]=sc.span;
+  const areaW=W*0.5,areaH=H*0.66;S=Math.min(areaW/(x1-x0),areaH/(y1-y0));
+  CX=W*0.42-(x0+x1)/2*S;CY=H*0.56+(y0+y1)/2*S;
+  const fade=Math.min(1,t/0.8,(SCENE_SECONDS-t)/0.8);ctx.globalAlpha=Math.max(0,fade);
+  sc.draw(t);
+  ctx.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+cv.addEventListener('click',next);
+document.addEventListener('keydown',e=>{
+  if(e.key===' '){e.preventDefault();next()}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),3000)}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

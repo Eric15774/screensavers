@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terrain Flyover</title>
+<style>
+:root{--bg:#020612;--panel:rgba(6,12,30,.9);--text:#dce4f4;--muted:#7888ab;--accent:#66ccaa;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s;z-index:1}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s;z-index:1}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s;z-index:1}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Terrain Flyover</h1>
+  <p>Procedural landscape generated from layered noise. Fly endlessly over mountains, valleys, and water.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">Procedural terrain</h2>
+  <p id="fact">Video game worlds like Minecraft use noise functions to generate landscapes that look natural. No two worlds are alike, yet every one has convincing mountains, plains, and caves.</p>
+</div>
+<div id="help">Click: new terrain seed &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Simple value noise with smoothstep interpolation
+let perm=new Uint8Array(512);
+function seed(){
+  for(let i=0;i<256;i++)perm[i]=i;
+  for(let i=255;i>0;i--){const j=Math.floor(Math.random()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]];}
+  for(let i=0;i<256;i++)perm[i+256]=perm[i];
+}
+seed();
+
+function grad(hash,x,y){
+  const h=hash&3;
+  return(h&1?x:-x)+(h&2?y:-y);
+}
+
+function noise2(x,y){
+  const X=Math.floor(x)&255,Y=Math.floor(y)&255;
+  x-=Math.floor(x);y-=Math.floor(y);
+  const u=x*x*(3-2*x),v=y*y*(3-2*y);
+  const a=perm[X]+Y,b=perm[X+1]+Y;
+  return 0.5+0.5*(
+    lerp(lerp(grad(perm[a],x,y),grad(perm[b],x-1,y),u),
+         lerp(grad(perm[a+1],x,y-1),grad(perm[b+1],x-1,y-1),u),v)
+  );
+}
+
+function lerp(a,b,t){return a+(b-a)*t;}
+
+function fbm(x,y,octaves){
+  let val=0,amp=0.5,freq=1,max=0;
+  for(let i=0;i<octaves;i++){
+    val+=noise2(x*freq,y*freq)*amp;
+    max+=amp;amp*=0.5;freq*=2;
+  }
+  return val/max;
+}
+
+// Camera
+let camZ=0;
+const SPEED=0.012;
+const FOV_COLS=200;     // number of columns to ray-march
+const MAX_DIST=120;     // how far ahead to render
+const STEP=0.5;         // ray march step
+const TERRAIN_SCALE=0.04;
+const HEIGHT_SCALE=40;
+const WATER_LEVEL=0.32;
+
+// Colors
+function terrainColor(h,shade){
+  if(h<WATER_LEVEL){
+    // Deep water to shallow water
+    const d=(h/WATER_LEVEL);
+    const r=Math.floor(10+d*20);
+    const g=Math.floor(30+d*60);
+    const b=Math.floor(80+d*80);
+    return `rgb(${Math.floor(r*shade)},${Math.floor(g*shade)},${Math.floor(b*shade)})`;
+  }
+  const t=(h-WATER_LEVEL)/(1-WATER_LEVEL);
+  if(t<0.15){
+    // Beach/sand
+    const r=160,g=150,b=100;
+    return `rgb(${Math.floor(r*shade)},${Math.floor(g*shade)},${Math.floor(b*shade)})`;
+  }
+  if(t<0.45){
+    // Grass/forest
+    const f=(t-0.15)/0.3;
+    const r=Math.floor(30+f*20);
+    const g=Math.floor(90+f*40);
+    const b=Math.floor(30+f*10);
+    return `rgb(${Math.floor(r*shade)},${Math.floor(g*shade)},${Math.floor(b*shade)})`;
+  }
+  if(t<0.7){
+    // Rock
+    const f=(t-0.45)/0.25;
+    const r=Math.floor(90+f*30);
+    const g=Math.floor(80+f*25);
+    const b=Math.floor(70+f*20);
+    return `rgb(${Math.floor(r*shade)},${Math.floor(b*shade)},${Math.floor(b*shade)})`;
+  }
+  // Snow
+  const f=Math.min(1,(t-0.7)/0.3);
+  const v=Math.floor((180+f*75)*shade);
+  return `rgb(${v},${v},${Math.floor(v*1.05)})`;
+}
+
+function getHeight(wx,wz){
+  return fbm(wx*TERRAIN_SCALE,wz*TERRAIN_SCALE,6);
+}
+
+// Sky gradient
+function drawSky(){
+  const grad=ctx.createLinearGradient(0,0,0,H*0.6);
+  grad.addColorStop(0,'#0a0e1a');
+  grad.addColorStop(0.4,'#101830');
+  grad.addColorStop(0.7,'#1a2848');
+  grad.addColorStop(1,'#2a3860');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+
+  // Stars in upper sky
+  if(!drawSky.stars){
+    drawSky.stars=[];
+    for(let i=0;i<120;i++){
+      drawSky.stars.push({x:Math.random(),y:Math.random()*0.5,b:0.3+Math.random()*0.7,s:0.5+Math.random()*1.5});
+    }
+  }
+  for(const st of drawSky.stars){
+    const alpha=st.b*(0.6+0.4*Math.sin(performance.now()*0.001+st.x*20));
+    ctx.fillStyle=`rgba(200,210,240,${alpha})`;
+    ctx.fillRect(st.x*W,st.y*H,st.s,st.s);
+  }
+}
+
+// Render terrain with column-based ray marching
+function renderTerrain(){
+  const horizon=H*0.35;
+  const camY=0.7; // camera height above terrain
+
+  for(let col=0;col<FOV_COLS;col++){
+    const screenX=col/FOV_COLS*W;
+    const colW=W/FOV_COLS+1;
+
+    // Angle from center
+    const angle=(col/FOV_COLS-0.5)*1.2; // FOV ~70 degrees
+    const dx=Math.sin(angle);
+    const dz=Math.cos(angle);
+
+    let maxScreenY=H; // start from bottom
+
+    for(let dist=1;dist<MAX_DIST;dist+=STEP*(1+dist*0.02)){
+      const wx=dx*dist;
+      const wz=camZ+dz*dist;
+
+      let h=getHeight(wx,wz);
+
+      // Water surface
+      const isWater=h<WATER_LEVEL;
+      if(isWater)h=WATER_LEVEL;
+
+      // Project to screen Y
+      const relH=(camY-h*HEIGHT_SCALE/MAX_DIST*3);
+      const screenY=horizon+relH*H/(dist*0.1);
+
+      if(screenY<maxScreenY){
+        // Shade based on distance (fog) and slope
+        const fogFactor=1-dist/MAX_DIST;
+        const shade=Math.max(0.15,fogFactor*fogFactor);
+
+        let color;
+        if(isWater){
+          // Animate water slightly
+          const shimmer=0.85+0.15*Math.sin(performance.now()*0.002+wx*2+wz*3);
+          const wd=Math.max(0.2,shade*shimmer);
+          const r=Math.floor(15*wd),g=Math.floor(50*wd),b=Math.floor(110*wd);
+          color=`rgb(${r},${g},${b})`;
+        } else {
+          color=terrainColor(getHeight(wx,wz),shade);
+        }
+
+        // Fog blend for far distances
+        if(fogFactor<0.4){
+          const ff=fogFactor/0.4;
+          ctx.globalAlpha=ff;
+        } else {
+          ctx.globalAlpha=1;
+        }
+
+        ctx.fillStyle=color;
+        ctx.fillRect(screenX,screenY,colW,maxScreenY-screenY);
+        maxScreenY=screenY;
+      }
+    }
+    ctx.globalAlpha=1;
+  }
+}
+
+// Moon
+function drawMoon(){
+  const mx=W*0.78,my=H*0.12,mr=Math.min(W,H)*0.04;
+  const mg=ctx.createRadialGradient(mx,my,0,mx,my,mr*2);
+  mg.addColorStop(0,'rgba(220,230,255,0.9)');
+  mg.addColorStop(0.3,'rgba(180,200,240,0.4)');
+  mg.addColorStop(1,'rgba(100,120,160,0)');
+  ctx.fillStyle=mg;
+  ctx.beginPath();ctx.arc(mx,my,mr*2,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(210,220,240,0.85)';
+  ctx.beginPath();ctx.arc(mx,my,mr,0,Math.PI*2);ctx.fill();
+}
+
+function loop(){
+  camZ+=SPEED;
+  drawSky();
+  drawMoon();
+  renderTerrain();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Click for new seed
+cv.addEventListener('click',()=>{seed();});
+
+// Keyboard
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();seed();}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+// Facts
+const FACTS=[
+  {t:"Procedural terrain",f:"Video game worlds like Minecraft use noise functions to generate landscapes that look natural. No two worlds are alike, yet every one has convincing mountains, plains, and caves."},
+  {t:"Perlin noise",f:"Ken Perlin invented his noise function in 1983 while working on the movie Tron. He won an Academy Award for the technique. It's now used in nearly every video game and movie with computer-generated terrain."},
+  {t:"Fractal Brownian motion",f:"Layering noise at different scales (octaves) creates fractal detail. Large-scale noise makes the mountains. Small-scale noise adds rocks and crags. This technique is called fractal Brownian motion, or fBm."},
+  {t:"Terrain from space",f:"NASA's Shuttle Radar Topography Mission mapped 80% of Earth's land surface in just 11 days. The resulting elevation dataset is freely available and covers the globe at 30-meter resolution."},
+  {t:"How mountains form",f:"Most major mountain ranges form at tectonic plate boundaries. The Himalayas grow about 5 mm per year as the Indian plate pushes into the Eurasian plate. Erosion works against them, carving valleys and smoothing peaks."},
+  {t:"Tree line and snow line",f:"As you go up a mountain, temperature drops about 6.5 degrees C per kilometer. The tree line is the altitude above which trees can't survive. Above the snow line, snow persists year-round."},
+  {t:"Voxel engines",f:"Early flight simulators in the 1990s used voxel rendering to draw terrain. Each column of pixels was ray-marched from front to back, much like this screensaver. Comanche (1992) made the technique famous."},
+  {t:"Heightmaps",f:"A heightmap is a grayscale image where brightness represents elevation. Dark pixels are valleys, bright pixels are mountains. It's one of the simplest ways to store and render 3D terrain."},
+  {t:"Erosion simulation",f:"The most realistic procedural terrain uses simulated erosion. Virtual raindrops flow downhill, carrying sediment. Over thousands of iterations, they carve realistic river valleys and deposit alluvial fans."},
+  {t:"The overview effect",f:"Astronauts describe a cognitive shift when seeing Earth from space: borders vanish, and the planet looks like a single living system. It's called the overview effect, first described by Frank White in 1987."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,18000);
+
+// Idle cursor
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurora Borealis</title>
+<style>
+:root{--bg:#020612;--panel:rgba(6,12,30,.9);--text:#dce4f4;--muted:#7888ab;--accent:#55dd99;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s;z-index:1}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s;z-index:1}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s;z-index:1}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Aurora Borealis</h1>
+  <p>Curtains of light dance across the northern sky. Charged particles from the Sun collide with atmospheric gases to produce nature's greatest light show.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">Solar wind</h2>
+  <p id="fact">The Sun constantly blows a stream of charged particles called the solar wind. When these particles reach Earth, our magnetic field funnels them toward the poles, where they strike gas molecules and make them glow.</p>
+</div>
+<div id="help">Click: next fact &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Aurora curtain system
+const NUM_CURTAINS=5;
+const CURTAIN_PTS=80;
+
+class Curtain{
+  constructor(idx){
+    this.idx=idx;
+    this.baseY=H*0.1+idx*H*0.08;
+    this.speed=0.3+Math.random()*0.4;
+    this.phase=Math.random()*Math.PI*2;
+    this.amplitude=20+Math.random()*30;
+    this.waveLen=0.015+Math.random()*0.01;
+    this.height=H*0.2+Math.random()*H*0.25;
+    this.hue=100+idx*20+Math.random()*15; // green to teal range
+    this.drift=Math.random()*0.0005-0.00025;
+    this.brightness=0.3+Math.random()*0.4;
+    // Secondary wave
+    this.amp2=8+Math.random()*15;
+    this.waveLen2=0.03+Math.random()*0.02;
+    this.phase2=Math.random()*Math.PI*2;
+  }
+
+  draw(t){
+    const pts=[];
+    for(let i=0;i<=CURTAIN_PTS;i++){
+      const x=i/CURTAIN_PTS*W;
+      const wave1=Math.sin(x*this.waveLen+t*this.speed*0.001+this.phase)*this.amplitude;
+      const wave2=Math.sin(x*this.waveLen2+t*this.speed*0.0007+this.phase2)*this.amp2;
+      const y=this.baseY+wave1+wave2;
+      pts.push({x,y});
+    }
+
+    // Draw curtain as vertical gradient strips
+    for(let i=0;i<pts.length-1;i++){
+      const p=pts[i],q=pts[i+1];
+      const midX=(p.x+q.x)/2;
+      const topY=Math.min(p.y,q.y);
+
+      // Vary intensity along curtain
+      const intensityWave=0.5+0.5*Math.sin(i*0.08+t*0.0005+this.idx);
+      const brightness=this.brightness*intensityWave;
+
+      // Pulsing effect
+      const pulse=0.7+0.3*Math.sin(t*0.0003+this.idx*1.5);
+      const alpha=brightness*pulse;
+
+      // Vertical gradient: bright at top, fading down
+      const curtainH=this.height*(0.7+0.3*intensityWave);
+      const grad=ctx.createLinearGradient(0,topY,0,topY+curtainH);
+
+      // Color shifts: green core, purple/blue at edges
+      const hueShift=Math.sin(i*0.03+t*0.0002)*20;
+      const h=this.hue+hueShift;
+
+      grad.addColorStop(0,`hsla(${h},80%,65%,${alpha*0.8})`);
+      grad.addColorStop(0.15,`hsla(${h},75%,55%,${alpha*0.6})`);
+      grad.addColorStop(0.4,`hsla(${h+10},70%,45%,${alpha*0.3})`);
+      grad.addColorStop(0.7,`hsla(${h+20},60%,35%,${alpha*0.1})`);
+      grad.addColorStop(1,`hsla(${h+30},50%,25%,0)`);
+
+      ctx.fillStyle=grad;
+      const stripW=W/CURTAIN_PTS+2;
+      ctx.fillRect(p.x-1,topY,stripW,curtainH);
+    }
+  }
+}
+
+let curtains=[];
+function initCurtains(){
+  curtains=[];
+  for(let i=0;i<NUM_CURTAINS;i++)curtains.push(new Curtain(i));
+}
+initCurtains();
+
+// Stars
+const stars=[];
+for(let i=0;i<200;i++){
+  stars.push({x:Math.random()*2000,y:Math.random()*1000,b:0.3+Math.random()*0.7,s:0.5+Math.random()*1.5,tw:Math.random()*10});
+}
+
+function drawStars(t){
+  for(const s of stars){
+    const alpha=s.b*(0.5+0.5*Math.sin(t*0.001+s.tw));
+    ctx.fillStyle=`rgba(200,210,230,${alpha})`;
+    const sx=s.x/2000*W,sy=s.y/1000*H*0.7;
+    ctx.fillRect(sx,sy,s.s,s.s);
+  }
+}
+
+// Treeline silhouette
+function drawTreeline(){
+  ctx.fillStyle='#030810';
+  ctx.beginPath();
+  ctx.moveTo(0,H);
+
+  const treeBase=H*0.88;
+  for(let x=0;x<=W;x+=3){
+    // Rolling hills
+    const hill=Math.sin(x*0.003)*H*0.02+Math.sin(x*0.0007)*H*0.03;
+    // Individual trees
+    const tree=Math.abs(Math.sin(x*0.15+Math.sin(x*0.03)*3))*H*0.025;
+    const y=treeBase+hill-tree;
+    ctx.lineTo(x,y);
+  }
+  ctx.lineTo(W,H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Subtle ground reflection on "snow"
+function drawGroundGlow(t){
+  const gy=H*0.88;
+  const grad=ctx.createLinearGradient(0,gy,0,H);
+  const pulse=0.3+0.2*Math.sin(t*0.0004);
+  grad.addColorStop(0,`rgba(40,120,80,${0.05*pulse})`);
+  grad.addColorStop(0.5,`rgba(30,80,60,${0.02*pulse})`);
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,gy,W,H-gy);
+}
+
+function drawSky(){
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#050a14');
+  grad.addColorStop(0.5,'#0a1020');
+  grad.addColorStop(0.85,'#0d1428');
+  grad.addColorStop(1,'#030810');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+}
+
+function loop(t){
+  drawSky();
+  drawStars(t);
+
+  ctx.globalCompositeOperation='screen';
+  for(const c of curtains)c.draw(t);
+  ctx.globalCompositeOperation='source-over';
+
+  drawTreeline();
+  drawGroundGlow(t);
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Facts
+const FACTS=[
+  {t:"Solar wind",f:"The Sun constantly blows a stream of charged particles called the solar wind. When these particles reach Earth, our magnetic field funnels them toward the poles, where they strike gas molecules and make them glow."},
+  {t:"Green light",f:"The most common aurora color is green, produced when solar particles strike oxygen molecules between 100 and 300 km altitude. The oxygen atoms get excited and release photons at 557.7 nm wavelength."},
+  {t:"Red and purple",f:"At very high altitudes, above 300 km, oxygen emits red light. Nitrogen molecules produce blue and purple hues at lower altitudes. The mix of gases and altitudes creates the full palette."},
+  {t:"Aurora australis",f:"The Southern Hemisphere has its own aurora, called the aurora australis or southern lights. It is a mirror image of the northern aurora, happening simultaneously at the opposite magnetic pole."},
+  {t:"Coronal mass ejections",f:"The most dramatic auroras happen after a coronal mass ejection (CME): a massive burst of plasma from the Sun. A strong CME can push the aurora far from the poles, making it visible in places like Texas or Italy."},
+  {t:"Magnetic field lines",f:"Earth's magnetic field looks like a bar magnet's. Solar particles spiral along these field lines and converge at the magnetic poles. That's why auroras form in oval-shaped bands around the Arctic and Antarctic."},
+  {t:"Sounds of the aurora",f:"Some observers report hearing faint crackling or hissing sounds during intense auroral displays. Scientists have recorded these sounds and believe they may be caused by electrical discharges in the atmosphere."},
+  {t:"Other planets",f:"Jupiter and Saturn have auroras too, powered by their strong magnetic fields. Jupiter's auroras are hundreds of times more energetic than Earth's and are partly driven by its volcanic moon Io."},
+  {t:"Carrington Event",f:"In 1859, the most powerful geomagnetic storm on record made auroras visible as far south as the Caribbean. Telegraph operators got electric shocks, and some lines continued to work after being disconnected from batteries."},
+  {t:"Space station view",f:"Astronauts on the International Space Station see auroras from above, looking down on glowing curtains draped across the atmosphere. From orbit, the aurora is a thin green ribbon hugging the curve of the Earth."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,18000);
+
+cv.addEventListener('click',()=>{cycleFact();});
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();cycleFact();}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+// Idle cursor
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

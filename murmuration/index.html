@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Murmuration</title>
+<style>
+:root{--bg:#04060f;--panel:rgba(8,12,26,.88);--text:#e0e6f4;--muted:#7e8baa;--accent:#a8c8ff;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+.hide{opacity:0!important;pointer-events:none}
+#count{position:fixed;left:3vw;bottom:3vh;font-size:clamp(11px,.85vw,14px);color:var(--muted);opacity:.6}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Murmuration</h1>
+  <p>Thousands of starlings wheel through the sky as one, guided by three simple rules: stay close, don't collide, and match your neighbors' direction.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">Emergent behavior</h2>
+  <p id="fact">No single bird leads a murmuration. The flock's shape comes from each bird following the same local rules. Complex, organized behavior emerges from simplicity.</p>
+</div>
+<div id="count"></div>
+<div id="help">Click: scatter &nbsp; Space: new flock &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();window.addEventListener('resize',resize);
+
+const TAU=Math.PI*2;
+const NUM=800;
+const VIS=70;         // neighbor visibility radius
+const SEP=22;         // separation radius
+const MAX_SPD=3.2;
+const MIN_SPD=1.5;
+
+// Weights
+const W_SEP=1.8;
+const W_ALI=1.0;
+const W_COH=0.8;
+const W_CTR=0.15;    // gentle pull toward center
+const W_WANDER=0.3;
+
+let boids=[];
+let mouseX=-999,mouseY=-999,mouseActive=false;
+
+function createFlock(){
+  boids=[];
+  const cx=W/2,cy=H/2;
+  for(let i=0;i<NUM;i++){
+    const a=Math.random()*TAU;
+    const r=Math.random()*Math.min(W,H)*0.2;
+    const spd=MIN_SPD+Math.random()*(MAX_SPD-MIN_SPD);
+    const ha=Math.random()*TAU;
+    boids.push({
+      x:cx+Math.cos(a)*r,
+      y:cy+Math.sin(a)*r,
+      vx:Math.cos(ha)*spd,
+      vy:Math.sin(ha)*spd
+    });
+  }
+}
+createFlock();
+
+// Spatial hash for neighbor lookup
+const CELL=VIS;
+let grid={};
+function hashKey(x,y){return((x/CELL|0)*7919+(y/CELL|0))|0;}
+function buildGrid(){
+  grid={};
+  for(let i=0;i<boids.length;i++){
+    const k=hashKey(boids[i].x,boids[i].y);
+    if(!grid[k])grid[k]=[];
+    grid[k].push(i);
+  }
+}
+function neighbors(bi){
+  const b=boids[bi];
+  const cx=b.x/CELL|0, cy=b.y/CELL|0;
+  const out=[];
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+    const k=(cx+dx)*7919+(cy+dy)|0;
+    const cell=grid[k];
+    if(!cell)continue;
+    for(let j=0;j<cell.length;j++){
+      const ni=cell[j];
+      if(ni===bi)continue;
+      const nb=boids[ni];
+      const ddx=nb.x-b.x,ddy=nb.y-b.y;
+      const d2=ddx*ddx+ddy*ddy;
+      if(d2<VIS*VIS)out.push({i:ni,d2});
+    }
+  }
+  return out;
+}
+
+// Global wander target that slowly drifts
+let wanderX=W/2,wanderY=H/2,wanderA=Math.random()*TAU;
+
+function update(){
+  // Drift the wander target
+  wanderA+=(.5-Math.random())*.08;
+  wanderX+=Math.cos(wanderA)*1.5;
+  wanderY+=Math.sin(wanderA)*1.5;
+  if(wanderX<W*.15||wanderX>W*.85)wanderA=Math.PI-wanderA;
+  if(wanderY<H*.15||wanderY>H*.85)wanderA=-wanderA;
+  wanderX=Math.max(W*.1,Math.min(W*.9,wanderX));
+  wanderY=Math.max(H*.1,Math.min(H*.9,wanderY));
+
+  buildGrid();
+  for(let i=0;i<boids.length;i++){
+    const b=boids[i];
+    let sepX=0,sepY=0,aliX=0,aliY=0,cohX=0,cohY=0;
+    const nbrs=neighbors(i);
+    let nc=0;
+
+    for(let j=0;j<nbrs.length;j++){
+      const nb=boids[nbrs[j].i];
+      const dx=nb.x-b.x,dy=nb.y-b.y;
+      const d=Math.sqrt(nbrs[j].d2)||1;
+      // Separation
+      if(d<SEP){sepX-=dx/d*(SEP-d)/SEP;sepY-=dy/d*(SEP-d)/SEP;}
+      // Alignment and cohesion
+      aliX+=nb.vx;aliY+=nb.vy;
+      cohX+=nb.x;cohY+=nb.y;
+      nc++;
+    }
+
+    let ax=0,ay=0;
+    if(nc>0){
+      aliX/=nc;aliY/=nc;
+      cohX=cohX/nc-b.x;cohY=cohY/nc-b.y;
+      ax+=sepX*W_SEP+aliX*W_ALI+cohX*W_COH;
+      ay+=sepY*W_SEP+aliY*W_ALI+cohY*W_COH;
+    }
+
+    // Wander toward drifting center
+    const wx=wanderX-b.x,wy=wanderY-b.y;
+    const wd=Math.sqrt(wx*wx+wy*wy)||1;
+    ax+=wx/wd*W_WANDER*Math.min(wd/(W*.3),1);
+    ay+=wy/wd*W_WANDER*Math.min(wd/(H*.3),1);
+
+    // Mouse avoidance
+    if(mouseActive){
+      const mx=b.x-mouseX,my=b.y-mouseY;
+      const md=Math.sqrt(mx*mx+my*my)||1;
+      if(md<150){ax+=mx/md*8*(1-md/150);ay+=my/md*8*(1-md/150);}
+    }
+
+    // Edge avoidance (soft boundary)
+    const margin=80;
+    if(b.x<margin)ax+=(margin-b.x)*0.05;
+    if(b.x>W-margin)ax+=(W-margin-b.x)*0.05;
+    if(b.y<margin)ay+=(margin-b.y)*0.05;
+    if(b.y>H-margin)ay+=(H-margin-b.y)*0.05;
+
+    b.vx+=ax*0.08;
+    b.vy+=ay*0.08;
+
+    // Clamp speed
+    const spd=Math.sqrt(b.vx*b.vx+b.vy*b.vy);
+    if(spd>MAX_SPD){b.vx=b.vx/spd*MAX_SPD;b.vy=b.vy/spd*MAX_SPD;}
+    if(spd<MIN_SPD&&spd>0){b.vx=b.vx/spd*MIN_SPD;b.vy=b.vy/spd*MIN_SPD;}
+
+    b.x+=b.vx;b.y+=b.vy;
+  }
+}
+
+// Gradient sky background
+function drawSky(){
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#0a0e1a');
+  grad.addColorStop(0.5,'#111830');
+  grad.addColorStop(1,'#1a2240');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+}
+
+function draw(){
+  update();
+  drawSky();
+
+  // Draw boids as small elongated shapes aligned to velocity
+  for(let i=0;i<boids.length;i++){
+    const b=boids[i];
+    const spd=Math.sqrt(b.vx*b.vx+b.vy*b.vy)||1;
+    const angle=Math.atan2(b.vy,b.vx);
+
+    // Size based on "depth" (use y position as pseudo-depth)
+    const depthT=b.y/H;
+    const sz=2+depthT*2.5;
+
+    ctx.save();
+    ctx.translate(b.x,b.y);
+    ctx.rotate(angle);
+
+    // Bird shape: elongated triangle
+    const bright=0.4+depthT*0.5;
+    ctx.fillStyle=`rgba(200,215,245,${bright})`;
+    ctx.beginPath();
+    ctx.moveTo(sz*1.5,0);
+    ctx.lineTo(-sz*0.8,-sz*0.5);
+    ctx.lineTo(-sz*0.4,0);
+    ctx.lineTo(-sz*0.8,sz*0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// Facts
+const FACTS=[
+  {t:"Emergent behavior",f:"No single bird leads a murmuration. The flock's shape comes from each bird following the same local rules. Complex, organized behavior emerges from simplicity."},
+  {t:"Three rules",f:"In 1986, Craig Reynolds created \"Boids,\" a flocking simulation with just three rules: separation (don't crowd), alignment (steer like your neighbors), and cohesion (move toward the group center)."},
+  {t:"Why starlings flock",f:"Starlings gather in murmurations mainly for safety. A predator like a peregrine falcon finds it nearly impossible to pick out one bird from the swirling mass."},
+  {t:"Speed of information",f:"When one bird turns, the change ripples through the flock in about 15 milliseconds per neighbor. That's faster than any bird's reaction time, suggesting they anticipate what neighbors will do."},
+  {t:"Each bird watches seven",f:"Research shows each starling coordinates with its 6 or 7 nearest neighbors, regardless of distance. That's a topological rule, not a distance rule, and it keeps the flock together even when it stretches out."},
+  {t:"Scale-free correlation",f:"When a murmuration turns, every bird turns almost simultaneously. Physicists found the correlation has no characteristic length scale. It's the same mathematics that describes phase transitions in magnets and fluids."},
+  {t:"Not just birds",f:"The same flocking mathematics describes schools of fish, herds of wildebeest, swarms of locusts, and even crowds of people. Any group that moves together by local rules can show emergent order."},
+  {t:"Complexity from simplicity",f:"Ant colonies, beehives, traffic jams, and stock markets all share this idea: simple agents following simple rules can produce behavior that looks planned and intelligent but isn't."},
+  {t:"In nature's code",f:"DNA doesn't contain instructions for how a flock should move. It only encodes the rules each individual bird follows. The pattern is not designed. It is discovered, every evening, by the birds themselves."},
+  {t:"Dusk gatherings",f:"Murmurations happen mainly at dusk, as starlings gather before roosting. A large murmuration can contain over a million birds, filling the sky with shapes that look like smoke, ribbons, or waves."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,16000);
+
+// Interaction
+cv.addEventListener('mousemove',e=>{mouseX=e.clientX;mouseY=e.clientY;mouseActive=true;});
+cv.addEventListener('mouseleave',()=>{mouseActive=false;});
+cv.addEventListener('click',e=>{
+  mouseX=e.clientX;mouseY=e.clientY;mouseActive=true;
+  setTimeout(()=>{mouseActive=false;},800);
+});
+
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();createFlock();}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+// Idle cursor
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

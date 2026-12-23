@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wave Tank</title>
+<style>
+:root{--bg:#020612;--panel:rgba(6,12,30,.9);--text:#dce4f4;--muted:#7888ab;--accent:#44aaff;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:36vw;transition:opacity .8s;z-index:1}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(30vw,380px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,1.6vw,24px);backdrop-filter:blur(4px);transition:opacity .8s;z-index:1}
+#card h2{font-size:clamp(13px,1.1vw,18px);font-weight:600;color:var(--accent);margin-bottom:.4em}
+#card p{font-size:clamp(12px,.95vw,15px);color:var(--muted);line-height:1.5}
+#scene{position:fixed;left:3vw;bottom:3vh;font-size:clamp(12px,1vw,15px);color:var(--accent);opacity:.7;z-index:1}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s;z-index:1}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Wave Tank</h1>
+  <p>A virtual ripple tank. Watch waves spread, interfere, diffract through gaps, and reflect off walls.</p>
+</div>
+<div id="card">
+  <h2 id="factTitle">Superposition</h2>
+  <p id="fact">When two waves meet, they add together. Crests on crests make taller crests. Crests on troughs cancel out. This is the principle of superposition.</p>
+</div>
+<div id="scene"></div>
+<div id="help">Click: drop a ripple &nbsp; Space: next scene &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+// Simulation grid (lower res than screen for performance)
+const SCALE=3;
+let GW,GH;
+let u,v,w; // wave buffers (current, previous, swap)
+
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+  GW=Math.ceil(W/SCALE);GH=Math.ceil(H/SCALE);
+  u=new Float32Array(GW*GH);
+  v=new Float32Array(GW*GH);
+  w=new Float32Array(GW*GH);
+  walls=new Uint8Array(GW*GH);
+  setupScene(currentScene);
+}
+
+let walls;
+const DAMPING=0.996;
+const C2=0.24; // wave speed squared (keep < 0.5 for stability)
+
+// Scenes define source positions, walls, and descriptions
+const SCENES=[
+  {
+    name:"Two-Source Interference",
+    desc:"Two point sources pulse at the same frequency. Where their crests meet, they reinforce. Where crest meets trough, they cancel.",
+    setup(){ clearAll();},
+    sources(t){
+      const freq=0.08;
+      const amp=Math.sin(t*freq*Math.PI*2)*3;
+      const y=Math.floor(GH*0.5);
+      const x1=Math.floor(GW*0.35),x2=Math.floor(GW*0.65);
+      poke(x1,y,amp);poke(x2,y,amp);
+    }
+  },
+  {
+    name:"Single Slit Diffraction",
+    desc:"A wave hits a wall with one narrow gap. Instead of casting a sharp shadow, the wave bends around the edges and spreads out on the other side.",
+    setup(){
+      clearAll();
+      const wallX=Math.floor(GW*0.4);
+      const gapY=Math.floor(GH*0.5);
+      const gapW=12;
+      for(let y=0;y<GH;y++){
+        if(Math.abs(y-gapY)>gapW)walls[y*GW+wallX]=1;
+      }
+    },
+    sources(t){
+      const freq=0.06;
+      const amp=Math.sin(t*freq*Math.PI*2)*3;
+      const x=Math.floor(GW*0.15);
+      for(let y=Math.floor(GH*0.3);y<Math.floor(GH*0.7);y+=6)poke(x,y,amp);
+    }
+  },
+  {
+    name:"Double Slit",
+    desc:"Two narrow slits produce an interference pattern on the far side. This is how Thomas Young proved in 1801 that light behaves as a wave.",
+    setup(){
+      clearAll();
+      const wallX=Math.floor(GW*0.4);
+      const slit1=Math.floor(GH*0.4),slit2=Math.floor(GH*0.6);
+      const sw=6;
+      for(let y=0;y<GH;y++){
+        if(Math.abs(y-slit1)>sw&&Math.abs(y-slit2)>sw)walls[y*GW+wallX]=1;
+      }
+    },
+    sources(t){
+      const freq=0.06;
+      const amp=Math.sin(t*freq*Math.PI*2)*3;
+      const x=Math.floor(GW*0.15);
+      for(let y=Math.floor(GH*0.3);y<Math.floor(GH*0.7);y+=6)poke(x,y,amp);
+    }
+  },
+  {
+    name:"Reflection",
+    desc:"Waves bounce off a curved barrier, converging toward a focal point. Satellite dishes, flashlight reflectors, and your ear canal all use this principle.",
+    setup(){
+      clearAll();
+      // Parabolic reflector on right side
+      const cx=Math.floor(GW*0.75),cy=Math.floor(GH*0.5);
+      for(let y=0;y<GH;y++){
+        const dy=y-cy;
+        const px=cx+Math.floor(dy*dy*0.004);
+        if(px>=0&&px<GW&&Math.abs(dy)<GH*0.35)walls[y*GW+px]=1;
+      }
+    },
+    sources(t){
+      const freq=0.07;
+      const amp=Math.sin(t*freq*Math.PI*2)*3;
+      poke(Math.floor(GW*0.2),Math.floor(GH*0.5),amp);
+    }
+  },
+  {
+    name:"Ripple Pond",
+    desc:"Circular ripples spread from a center point. Each ring is a wavefront. The spacing between rings is the wavelength.",
+    setup(){clearAll();},
+    sources(t){
+      const freq=0.05;
+      const amp=Math.sin(t*freq*Math.PI*2)*4;
+      poke(Math.floor(GW*0.5),Math.floor(GH*0.5),amp);
+    }
+  },
+  {
+    name:"Three Sources",
+    desc:"Three synchronized sources create a complex interference pattern. Every point on the surface is the sum of three waves arriving from different directions.",
+    setup(){clearAll();},
+    sources(t){
+      const freq=0.07;
+      const amp=Math.sin(t*freq*Math.PI*2)*3;
+      const cx=GW/2,cy=GH/2,r=Math.min(GW,GH)*0.3;
+      for(let i=0;i<3;i++){
+        const a=i*Math.PI*2/3-Math.PI/2;
+        poke(Math.floor(cx+Math.cos(a)*r),Math.floor(cy+Math.sin(a)*r),amp);
+      }
+    }
+  }
+];
+
+let currentScene=0;
+let sceneStart=0;
+const SCENE_DUR=25000; // ms per scene
+
+function clearAll(){
+  u.fill(0);v.fill(0);walls.fill(0);
+}
+
+function poke(x,y,val){
+  if(x>=1&&x<GW-1&&y>=1&&y<GH-1&&!walls[y*GW+x])u[y*GW+x]+=val;
+}
+
+function setupScene(idx){
+  const s=SCENES[idx%SCENES.length];
+  s.setup();
+  document.getElementById('scene').textContent=s.name;
+  sceneStart=performance.now();
+}
+
+function step(t){
+  const s=SCENES[currentScene%SCENES.length];
+  s.sources(t);
+
+  // Wave equation: u_new = 2*u - v + c2*(laplacian) with damping
+  for(let y=1;y<GH-1;y++){
+    for(let x=1;x<GW-1;x++){
+      const i=y*GW+x;
+      if(walls[i]){w[i]=0;continue;}
+      const lap=u[i-1]+u[i+1]+u[i-GW]+u[i+GW]-4*u[i];
+      w[i]=(2*u[i]-v[i]+C2*lap)*DAMPING;
+    }
+  }
+  // Absorbing boundaries
+  for(let x=0;x<GW;x++){w[x]=0;w[(GH-1)*GW+x]=0;}
+  for(let y=0;y<GH;y++){w[y*GW]=0;w[y*GW+GW-1]=0;}
+
+  // Swap
+  const tmp=v;v=u;u=w;w=tmp;
+}
+
+// Render using ImageData for speed
+function render(){
+  const img=ctx.createImageData(GW,GH);
+  const d=img.data;
+  for(let i=0;i<GW*GH;i++){
+    const o=i*4;
+    if(walls[i]){d[o]=60;d[o+1]=70;d[o+2]=90;d[o+3]=255;continue;}
+    const val=u[i];
+    // Map to blue/cyan color scheme
+    const pos=Math.max(0,val);
+    const neg=Math.max(0,-val);
+    d[o]=Math.min(255,neg*25+pos*5);     // R
+    d[o+1]=Math.min(255,pos*40+neg*10);  // G
+    d[o+2]=Math.min(255,120+pos*60+neg*20); // B
+    d[o+3]=255;
+  }
+  // Scale up to canvas
+  const tmpCv=document.createElement('canvas');
+  tmpCv.width=GW;tmpCv.height=GH;
+  tmpCv.getContext('2d').putImageData(img,0,0);
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(tmpCv,0,0,W,H);
+}
+
+let simT=0;
+function loop(ts){
+  // Auto-advance scenes
+  if(ts-sceneStart>SCENE_DUR){
+    currentScene=(currentScene+1)%SCENES.length;
+    setupScene(currentScene);
+  }
+
+  // Multiple physics steps per frame for smoother waves
+  for(let i=0;i<3;i++){simT++;step(simT);}
+  render();
+  requestAnimationFrame(loop);
+}
+
+resize();
+setupScene(0);
+requestAnimationFrame(loop);
+window.addEventListener('resize',resize);
+
+// Click to drop a ripple
+cv.addEventListener('click',e=>{
+  const gx=Math.floor(e.clientX/SCALE),gy=Math.floor(e.clientY/SCALE);
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+    if(dx*dx+dy*dy<=9)poke(gx+dx,gy+dy,6);
+  }
+});
+
+// Facts
+const FACTS=[
+  {t:"Superposition",f:"When two waves meet, they add together. Crests on crests make taller crests. Crests on troughs cancel out. This is the principle of superposition."},
+  {t:"Constructive interference",f:"When two wave crests arrive at the same point at the same time, they combine into a bigger crest. This is constructive interference, and it's how noise-canceling headphones know what to cancel."},
+  {t:"Destructive interference",f:"When a crest meets a trough of equal size, they cancel to zero. Active noise-canceling headphones generate an inverted copy of the noise so the two waves destroy each other."},
+  {t:"Diffraction",f:"Waves bend around obstacles and spread through openings. The amount of bending depends on the ratio of wavelength to gap size. Longer waves bend more. That's why you can hear around corners but not see around them."},
+  {t:"Young's double slit",f:"In 1801, Thomas Young shone light through two narrow slits and saw alternating bright and dark bands on the far wall. It was the first convincing proof that light is a wave."},
+  {t:"Wavelength and frequency",f:"Wavelength is the distance between two crests. Frequency is how many crests pass a point per second. Speed equals wavelength times frequency. This is true for every kind of wave: water, sound, light."},
+  {t:"Standing waves",f:"When a wave reflects back on itself, the original and reflected wave can combine into a standing wave. The points that never move are called nodes. Guitar strings, organ pipes, and microwave ovens all use standing waves."},
+  {t:"Huygens' principle",f:"Each point on a wavefront acts as a source of tiny circular wavelets. The new wavefront is the envelope of all those wavelets. Christiaan Huygens proposed this in 1678, and it explains reflection, refraction and diffraction."},
+  {t:"Ripple tanks in classrooms",f:"Before computers, physics classrooms had actual ripple tanks: shallow trays of water with a light overhead. The wave crests acted like lenses, projecting bright and dark bands onto a screen below."},
+  {t:"Quantum strangeness",f:"In quantum mechanics, electrons fired one at a time through a double slit still produce an interference pattern over many shots. Each electron seems to interfere with itself. The wave description works, even for particles."}
+];
+let factIdx=0;
+function cycleFact(){
+  const f=FACTS[factIdx%FACTS.length];
+  document.getElementById('factTitle').textContent=f.t;
+  document.getElementById('fact').textContent=f.f;
+  factIdx++;
+}
+setInterval(cycleFact,18000);
+
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();currentScene=(currentScene+1)%SCENES.length;setupScene(currentScene);}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+// Idle cursor
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

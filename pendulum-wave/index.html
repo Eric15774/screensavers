@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pendulum Wave</title>
+<style>
+:root{--bg:#04060e;--panel:rgba(10,14,28,.88);--text:#e8ecf6;--muted:#8e9aba;--accent:#ffc857;--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body.idle{cursor:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{position:fixed;left:3vw;top:3vh;max-width:40vw;transition:opacity .8s}
+#title h1{font-size:clamp(20px,2.5vw,40px);font-weight:600}
+#title p{color:var(--muted);font-size:clamp(12px,1vw,16px);margin-top:.4em;line-height:1.45}
+#card{position:fixed;right:3vw;bottom:4vh;width:min(32vw,420px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,1.8vw,26px);backdrop-filter:blur(4px);transition:opacity .8s}
+#card h2{font-size:clamp(14px,1.2vw,20px);font-weight:600;color:var(--accent);margin-bottom:.5em}
+#card p{font-size:clamp(12px,1vw,16px);color:var(--muted);line-height:1.5}
+.hide{opacity:0!important;pointer-events:none}
+#help{position:fixed;right:3vw;bottom:2vh;color:var(--muted);font-size:12px;opacity:.6;transition:opacity .6s}
+body.idle #help{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>Pendulum Wave</h1>
+  <p>Fifteen pendulums of carefully chosen lengths. They start together, drift apart into beautiful patterns, and slowly return to synchrony.</p>
+</div>
+<div id="card">
+  <h2>How it works</h2>
+  <p id="fact">A longer pendulum swings more slowly. By choosing lengths so that the shortest makes exactly one more swing than the next in a fixed time, you get patterns that cycle from chaos back to order.</p>
+</div>
+<div id="help">Space: reset &nbsp; F: full screen</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,DPR;
+function resize(){
+  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();window.addEventListener('resize',resize);
+
+// Physics
+const N=15;                // number of pendulums
+const CYCLE=60;            // seconds for full pattern cycle
+const BASE_OSC=51;         // oscillations of longest in one cycle
+const g=9.81;
+const pends=[];
+for(let i=0;i<N;i++){
+  const osc=BASE_OSC+i;    // each does one more oscillation per cycle
+  const T=CYCLE/osc;       // period in seconds
+  const L=g*T*T/(4*Math.PI*Math.PI); // length from T=2pi*sqrt(L/g)
+  pends.push({osc,T,L});
+}
+const maxL=pends[0].L, minL=pends[N-1].L;
+
+// Colors: warm gradient from gold to coral
+function pendColor(i){
+  const t=i/(N-1);
+  const r=Math.round(255-t*40);
+  const g2=Math.round(200-t*120);
+  const b=Math.round(87+t*60);
+  return `rgb(${r},${g2},${b})`;
+}
+
+// Trail history
+const TRAIL=40;
+const trails=Array.from({length:N},()=>[]);
+
+let t0=performance.now()/1000;
+let simTime=0;
+
+// Facts that cycle
+const FACTS=[
+  {t:"How it works",f:"A longer pendulum swings more slowly. By choosing lengths so that the shortest makes exactly one more swing than the next in a fixed time, you get patterns that cycle from chaos back to order."},
+  {t:"The math",f:"A pendulum's period is T = 2\u03c0\u221a(L/g). That means the length needed is L = gT\u00b2/(4\u03c0\u00b2). Double the length and the period grows by \u221a2, not 2."},
+  {t:"Galileo's discovery",f:"Galileo noticed around 1602 that a pendulum's period depends only on its length, not on how far it swings (for small angles). He supposedly timed a swinging chandelier with his pulse."},
+  {t:"Why patterns form",f:"When one pendulum has completed exactly one more full swing than its neighbor, they briefly line up again. The in-between moments create traveling waves, standing waves, and apparent chaos."},
+  {t:"Resonance",f:"Every physical object has a natural frequency. A child on a swing, a bridge in the wind, a wine glass near a singer. Push at the right rhythm and energy builds. Push at the wrong one and nothing happens."},
+  {t:"Clocks and pendulums",f:"Christiaan Huygens built the first pendulum clock in 1656. For nearly 300 years, pendulums were the most accurate timekeepers on Earth. A one-meter pendulum ticks almost exactly once per second."},
+  {t:"In this display",f:"The shortest pendulum here makes "+pends[N-1].osc+" swings in "+CYCLE+" seconds. The longest makes "+pends[0].osc+". That one extra swing per neighbor is what creates the drifting patterns."},
+  {t:"Small-angle approximation",f:"The simple period formula only works for small swings. As the angle grows, the true period gets longer. At 90 degrees, it's about 18% longer than the formula predicts."},
+  {t:"Coupled pendulums",f:"If two pendulums of the same length hang from a shared beam, energy slowly transfers between them. One stops while the other swings, then back again. Huygens noticed this with his clocks."},
+  {t:"Foucault's pendulum",f:"In 1851, Leon Foucault hung a 67-meter pendulum in the Pantheon in Paris. Its swing plane slowly rotated, proving that the Earth itself is turning beneath it."}
+];
+let factIdx=0,lastFactTime=-20;
+
+function draw(ts){
+  const now=ts/1000;
+  simTime=now-t0;
+  ctx.clearRect(0,0,W,H);
+
+  // Pivot bar
+  const barY=H*0.08;
+  const barLeft=W*0.1;
+  const barRight=W*0.9;
+  const barW=barRight-barLeft;
+  ctx.strokeStyle='rgba(255,255,255,0.25)';
+  ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(barLeft,barY);ctx.lineTo(barRight,barY);ctx.stroke();
+
+  // Scale lengths to screen
+  const maxScreen=H*0.78;
+  const minScreen=H*0.35;
+
+  for(let i=0;i<N;i++){
+    const p=pends[i];
+    const x=barLeft+(i+0.5)*(barW/N);
+    const screenL=minScreen+(maxScreen-minScreen)*((p.L-minL)/(maxL-minL));
+    
+    // Angle: simple harmonic, amplitude 25 degrees
+    const amp=25*Math.PI/180;
+    const omega=2*Math.PI/p.T;
+    const angle=amp*Math.sin(omega*simTime);
+    
+    const bx=x+Math.sin(angle)*screenL;
+    const by=barY+Math.cos(angle)*screenL;
+    
+    // Store trail
+    trails[i].push({x:bx,y:by});
+    if(trails[i].length>TRAIL)trails[i].shift();
+
+    // Draw trail
+    const col=pendColor(i);
+    for(let j=0;j<trails[i].length-1;j++){
+      const a=(j/trails[i].length)*0.3;
+      ctx.strokeStyle=col.replace('rgb','rgba').replace(')',`,${a})`);
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.moveTo(trails[i][j].x,trails[i][j].y);
+      ctx.lineTo(trails[i][j+1].x,trails[i][j+1].y);
+      ctx.stroke();
+    }
+
+    // Draw string
+    ctx.strokeStyle='rgba(255,255,255,0.15)';
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x,barY);ctx.lineTo(bx,by);ctx.stroke();
+
+    // Draw bob
+    const bobR=Math.max(6,W*0.008);
+    ctx.beginPath();ctx.arc(bx,by,bobR,0,Math.PI*2);
+    ctx.fillStyle=col;ctx.fill();
+    
+    // Glow
+    const grad=ctx.createRadialGradient(bx,by,0,bx,by,bobR*3);
+    grad.addColorStop(0,col.replace('rgb','rgba').replace(')',',0.3)'));
+    grad.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.beginPath();ctx.arc(bx,by,bobR*3,0,Math.PI*2);
+    ctx.fillStyle=grad;ctx.fill();
+  }
+
+  // Cycle facts
+  if(simTime-lastFactTime>18){
+    lastFactTime=simTime;
+    const f=FACTS[factIdx%FACTS.length];
+    document.querySelector('#card h2').textContent=f.t;
+    document.getElementById('fact').textContent=f.f;
+    factIdx++;
+  }
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// Controls
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();t0=performance.now()/1000;simTime=0;trails.forEach(t=>t.length=0);}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();}
+});
+
+// Idle cursor
+let idleTimer;
+function wake(){document.body.classList.remove('idle');clearTimeout(idleTimer);idleTimer=setTimeout(()=>document.body.classList.add('idle'),4000);}
+document.addEventListener('mousemove',wake);document.addEventListener('keydown',wake);wake();
+</script>
+</body>
+</html>

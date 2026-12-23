@@ -76,7 +76,7 @@ function makeTerrain(){
 const groundAt=x=>{x=clamp(x,0,WORLD_W-0.001);const i=Math.floor(x/terrain.dx),u=x/terrain.dx-i;return terrain.h[i]*(1-u)+terrain.h[i+1]*u};
 function startWorld(i){
   wi=(i+WORLDS.length)%WORLDS.length;world=WORLDS[wi];makeTerrain();
-  ship={x:rnd(30,80),y:Math.min(250,H*0.86/(W/WORLD_W)),vx:rnd(6,14),vy:rnd(-4,0),a:0,fuel:FUEL,thr:0};
+  ship={x:rnd(30,80),y:Math.max(H*0.6/(W/WORLD_W),Math.max(...terrain.h)+90),vx:rnd(6,14),vy:rnd(-4,0),a:0,fuel:FUEL,thr:0};
   if(Math.random()<0.5){ship.x=WORLD_W-ship.x;ship.vx=-ship.vx}
   parts=[];state='fly';stateT=0;msg('');
   document.getElementById('fact').innerHTML='<div style="color:var(--accent);font-weight:600;margin-bottom:.3em">'+world.name+'</div>'+world.fact;
@@ -101,6 +101,7 @@ function autopilot(dt){
 function step(dt){
   const s=ship;
   if(state==='fly'){
+    stateT+=dt;if(auto&&stateT>90){startWorld(wi+1);return}
     let thr=0;
     if(auto)thr=autopilot(dt);
     else{if(keys.ArrowLeft)s.a-=TURN*dt;if(keys.ArrowRight)s.a+=TURN*dt;s.a=clamp(s.a,-1.4,1.4);if(keys.ArrowUp)thr=1}
